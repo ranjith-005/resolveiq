@@ -90,7 +90,7 @@ export const tickets = [
     createdMinutesAgo: 180,
     firstResponseAfter: 30,
     events: [
-      { at: 1, action: A.AGENT_ASSIGNED, by: null },
+      { at: 1, action: A.TICKET_ASSIGNED, by: null },
       { at: 1, action: A.STATUS_CHANGED, by: null, from: OPEN, to: ASSIGNED },
       { at: 30, action: A.STATUS_CHANGED, by: "agentPay", from: ASSIGNED, to: IN_PROGRESS },
     ],
@@ -108,7 +108,7 @@ export const tickets = [
     agent: "agentTech",
     createdMinutesAgo: 10,
     events: [
-      { at: 1, action: A.AGENT_ASSIGNED, by: null },
+      { at: 1, action: A.TICKET_ASSIGNED, by: null },
       { at: 1, action: A.STATUS_CHANGED, by: null, from: OPEN, to: ASSIGNED },
     ],
   },
@@ -139,8 +139,8 @@ export const tickets = [
     agent: null,
     needsAttention: true,
     createdMinutesAgo: 60,
-    createdDescription: "Ticket created. No available agent supports DELIVERY, flagged for administrator attention",
-    events: [],
+    createdDescription: "Ticket created",
+    events: [{ at: 0, action: A.NEEDS_ATTENTION_FLAGGED, by: null, reason: "No available agent supports DELIVERY" }],
   },
   {
     // TKT-1005: admin lowered the suggested priority
@@ -157,7 +157,7 @@ export const tickets = [
     firstResponseAfter: 120,
     events: [
       { at: 5, action: A.PRIORITY_CHANGED, by: "admin", from: HIGH, to: MEDIUM },
-      { at: 6, action: A.AGENT_ASSIGNED, by: "admin" },
+      { at: 6, action: A.TICKET_ASSIGNED, by: "admin" },
       { at: 6, action: A.STATUS_CHANGED, by: "admin", from: OPEN, to: ASSIGNED },
       { at: 120, action: A.STATUS_CHANGED, by: "agentPay", from: ASSIGNED, to: IN_PROGRESS },
       { at: 121, action: A.STATUS_CHANGED, by: "agentPay", from: IN_PROGRESS, to: WAITING_FOR_CUSTOMER },
@@ -178,7 +178,7 @@ export const tickets = [
     firstResponseAfter: 600,
     resolvedAfter: 1440,
     events: [
-      { at: 1, action: A.AGENT_ASSIGNED, by: null },
+      { at: 1, action: A.TICKET_ASSIGNED, by: null },
       { at: 1, action: A.STATUS_CHANGED, by: null, from: OPEN, to: ASSIGNED },
       { at: 600, action: A.STATUS_CHANGED, by: "agentGeneral", from: ASSIGNED, to: IN_PROGRESS },
       { at: 1440, action: A.STATUS_CHANGED, by: "agentGeneral", from: IN_PROGRESS, to: RESOLVED },
@@ -198,7 +198,7 @@ export const tickets = [
     createdMinutesAgo: 1440,
     firstResponseAfter: 200,
     events: [
-      { at: 1, action: A.AGENT_ASSIGNED, by: null },
+      { at: 1, action: A.TICKET_ASSIGNED, by: null },
       { at: 1, action: A.STATUS_CHANGED, by: null, from: OPEN, to: ASSIGNED },
       { at: 190, action: A.PRIORITY_CHANGED, by: "agentTech", from: LOW, to: MEDIUM },
       { at: 200, action: A.STATUS_CHANGED, by: "agentTech", from: ASSIGNED, to: IN_PROGRESS },
@@ -220,7 +220,7 @@ export const tickets = [
     resolvedAfter: 180,
     events: [
       { at: 2, action: A.PRIORITY_CHANGED, by: "admin", from: HIGH, to: CRITICAL },
-      { at: 3, action: A.AGENT_ASSIGNED, by: "admin" },
+      { at: 3, action: A.TICKET_ASSIGNED, by: "admin" },
       { at: 3, action: A.STATUS_CHANGED, by: "admin", from: OPEN, to: ASSIGNED },
       { at: 10, action: A.STATUS_CHANGED, by: "agentPay", from: ASSIGNED, to: IN_PROGRESS },
       { at: 180, action: A.STATUS_CHANGED, by: "agentPay", from: IN_PROGRESS, to: RESOLVED },
@@ -241,7 +241,7 @@ export const tickets = [
     firstResponseAfter: 300,
     resolvedAfter: 2000,
     events: [
-      { at: 1, action: A.AGENT_ASSIGNED, by: null },
+      { at: 1, action: A.TICKET_ASSIGNED, by: null },
       { at: 1, action: A.STATUS_CHANGED, by: null, from: OPEN, to: ASSIGNED },
       { at: 300, action: A.STATUS_CHANGED, by: "agentGeneral", from: ASSIGNED, to: IN_PROGRESS },
       { at: 2000, action: A.STATUS_CHANGED, by: "agentGeneral", from: IN_PROGRESS, to: RESOLVED },
@@ -262,7 +262,7 @@ export const tickets = [
     createdMinutesAgo: 5760,
     firstResponseAfter: 60,
     events: [
-      { at: 1, action: A.AGENT_ASSIGNED, by: null },
+      { at: 1, action: A.TICKET_ASSIGNED, by: null },
       { at: 1, action: A.STATUS_CHANGED, by: null, from: OPEN, to: ASSIGNED },
       { at: 2, action: A.PRIORITY_CHANGED, by: "admin", from: LOW, to: MEDIUM },
       { at: 60, action: A.STATUS_CHANGED, by: "agentGeneral", from: ASSIGNED, to: IN_PROGRESS },

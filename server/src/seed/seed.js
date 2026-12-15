@@ -51,8 +51,10 @@ async function seedSla() {
 function describeEvent(event, userByKey) {
   const A = ACTIVITY_ACTIONS;
   switch (event.action) {
-    case A.AGENT_ASSIGNED:
+    case A.TICKET_ASSIGNED:
       return `Assigned to ${event.agentName}`;
+    case A.NEEDS_ATTENTION_FLAGGED:
+      return `Flagged for administrator attention: ${event.reason}`;
     case A.STATUS_CHANGED:
       return `Status changed from ${event.from} to ${event.to}`;
     case A.PRIORITY_CHANGED:
@@ -107,13 +109,19 @@ async function seedTickets(userByKey, slaByPriority) {
     });
 
     for (const event of t.events) {
-      const isAssignment = event.action === ACTIVITY_ACTIONS.AGENT_ASSIGNED;
+      const isAssignment = event.action === ACTIVITY_ACTIONS.TICKET_ASSIGNED;
+      const isFlag = event.action === ACTIVITY_ACTIONS.NEEDS_ATTENTION_FLAGGED;
       logs.push({
         ticketId: ticket._id,
         performedBy: event.by ? userByKey[event.by]._id : null,
         action: event.action,
-        previousValue: isAssignment ? null : event.from ?? null,
-        newValue: isAssignment ? agent._id : event.to ?? null,
+        previousValue: isAssignment || isFlag ? null : event.from ?? null,
+        // Same shapes the API writes: { agentId, name } for assignments, { reason } for flags.
+        newValue: isAssignment
+          ? { agentId: agent._id, name: agent.name }
+          : isFlag
+            ? { reason: event.reason }
+            : event.to ?? null,
         description: describeEvent({ ...event, agentName: agent?.name }, userByKey),
         createdAt: addMinutes(createdAt, event.at),
       });

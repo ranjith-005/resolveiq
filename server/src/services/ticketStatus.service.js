@@ -5,12 +5,16 @@ const { OPEN, ASSIGNED, IN_PROGRESS, WAITING_FOR_CUSTOMER, RESOLVED, CLOSED } = 
 const { CUSTOMER, AGENT, ADMIN } = ROLES;
 const STAFF = [AGENT, ADMIN];
 
+// Pseudo-role for changes the system makes on its own (auto-assignment on ticket creation).
+export const SYSTEM_ACTOR = Object.freeze({ _id: null, role: "SYSTEM", name: "the system" });
+
 export const REOPEN_WINDOW_DAYS = 7;
 const DAY = 24 * 60 * 60 * 1000;
 
 // How a transition can be triggered:
 //   "manual"        - PATCH /tickets/:id by a user with one of `roles`
-//   "assignment"    - only by the assignment flow (added in a later phase), never by PATCH
+//   "assignment"    - only by the assignment flow (admin assign endpoint or system auto-assign),
+//                     never by PATCH
 //   "customerReply" - a PUBLIC customer comment on a ticket waiting for the customer
 //
 // `reopen: true` entries have no fixed target: a reopened ticket goes to IN_PROGRESS when an agent
@@ -20,7 +24,7 @@ const DAY = 24 * 60 * 60 * 1000;
 // THE single source of truth for ticket status changes.
 export const TRANSITIONS = Object.freeze({
   [OPEN]: [
-    { to: ASSIGNED, via: "assignment", roles: STAFF },
+    { to: ASSIGNED, via: "assignment", roles: [ADMIN, SYSTEM_ACTOR.role] },
     { to: CLOSED, via: "manual", roles: [ADMIN] },
   ],
   [ASSIGNED]: [{ to: IN_PROGRESS, via: "manual", roles: STAFF }],

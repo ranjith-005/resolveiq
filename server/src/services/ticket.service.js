@@ -3,15 +3,18 @@ import { ApiError } from "../utils/ApiError.js";
 import {
   ROLES,
   STATUSES,
-  CATEGORIES,
   PRIORITIES,
   VISIBILITY,
   ACTIVITY_ACTIONS as A,
 } from "../utils/constants.js";
 import { calculateDeadlines, getSlaState, shouldRecalculateOnPriorityChange } from "./sla.service.js";
-import { resolveTransition } from "./ticketStatus.service.js";
+import { resolveTransition, SYSTEM_ACTOR } from "./ticketStatus.service.js";
 import { scopeFilter, findAccessibleTicket } from "./ticketAccess.service.js";
 import { logActivity } from "./activity.service.js";
+import { classifyTicket } from "./classification.service.js";
+import { recommendPriority } from "./priority.service.js";
+import { recommendAgent } from "./assignment.service.js";
+import { assignTicketToAgent, flagNeedsAttention } from "./ticketAssignment.service.js";
 
 const { CUSTOMER, AGENT, ADMIN } = ROLES;
 
@@ -33,9 +36,15 @@ const EDITABLE_FIELDS = Object.freeze({
 
 const PERSON_FIELDS = "name email";
 
-export function toTicketJSON(ticket, now = new Date()) {
+// Internal triage data: staff only, never sent to customers.
+const STAFF_ONLY_FIELDS = ["suggestedCategory", "suggestedPriority", "needsAttention"];
+
+export function toTicketJSON(ticket, now = new Date(), viewer) {
   const json = typeof ticket.toJSON === "function" ? ticket.toJSON() : { ...ticket };
   delete json.__v;
+  if (viewer?.role === CUSTOMER) {
+    for (const field of STAFF_ONLY_FIELDS) delete json[field];
+  }
   json.sla = getSlaState(json, now);
   return json;
 }
@@ -72,18 +81,38 @@ export async function createTicket(user, data) {
     customerId = customer._id;
   }
 
-  // Stored as given for now; automatic classification comes in a later phase.
-  const category = data.category ?? CATEGORIES.GENERAL;
-  const priority = data.priority ?? PRIORITIES.MEDIUM;
+  // Suggestions are always computed and stored; the final values are kept separately (SPEC 4.4).
+  //   category: what the request sent (customer or admin), otherwise the suggestion.
+  //   priority: the admin's value if sent; customers never set priority (and with it the SLA),
+  //             their preference is only recorded in the TICKET_CREATED log.
+  const classification = await classifyTicket({ title: data.title, description: data.description });
+  const categoryFromSuggestion = data.category === undefined;
+  const category = data.category ?? classification.category;
+  const priorityRec = recommendPriority({ description: `${data.title}\n${data.description}`, category });
+  const priority = user.role === ADMIN && data.priority ? data.priority : priorityRec.priority;
+  // Reasons an admin should look at this ticket even if it gets auto-assigned.
+  const attentionReasons = [];
+  if (categoryFromSuggestion && classification.lowConfidence) {
+    attentionReasons.push("Low-confidence classification");
+  }
+  // Customers can't pick priority, but their wording decides it; a customer ticket that reaches
+  // CRITICAL from its text alone is confirmed by an admin (it keeps the CRITICAL SLA meanwhile).
+  if (user.role === CUSTOMER && priority === PRIORITIES.CRITICAL) {
+    attentionReasons.push("CRITICAL priority from ticket text, please confirm");
+  }
+  const needsAttention = attentionReasons.length > 0;
 
   const now = new Date();
-  const deadlines = await calculateDeadlines(priority, now);
-  const ticket = await Ticket.create({
+  const deadlines = await calculateDeadlines(priority, now); // SLA from the FINAL priority
+  let ticket = await Ticket.create({
     title: data.title,
     description: data.description,
     category,
+    suggestedCategory: classification.category,
     priority,
+    suggestedPriority: priorityRec.priority,
     customerId,
+    needsAttention,
     ...deadlines,
     createdAt: now,
   });
@@ -92,11 +121,65 @@ export async function createTicket(user, data) {
     ticketId: ticket._id,
     performedBy: user._id,
     action: A.TICKET_CREATED,
-    newValue: { category, priority },
+    newValue: {
+      category,
+      priority,
+      // Staff-only detail; removed from customers' activity view.
+      classification: {
+        suggestedCategory: classification.category,
+        confidence: classification.confidence,
+        lowConfidence: classification.lowConfidence,
+        matchedRules: classification.matchedRules.map((r) => r.id),
+        suggestedPriority: priorityRec.priority,
+        priorityReason: priorityRec.reason,
+        ...(user.role === CUSTOMER && data.priority ? { requestedPriority: data.priority } : {}),
+      },
+    },
     description: user.role === ADMIN ? `Ticket created by ${user.name} on behalf of the customer` : "Ticket created",
   });
 
-  return toTicketJSON(ticket, now);
+  for (const reason of attentionReasons) {
+    await flagNeedsAttention(ticket, SYSTEM_ACTOR, reason);
+  }
+
+  // Auto-assignment (SPEC 4.5). No suitable agent: stays OPEN/unassigned and is flagged.
+  const recommendation = await recommendAgent(category);
+  if (recommendation.agent) {
+    ticket = await assignTicketToAgent(ticket, recommendation.agent, SYSTEM_ACTOR, recommendation.reason, {
+      needsAttention, // assignment normally clears the flag; keep it if a reason above applies
+    });
+  } else {
+    await flagNeedsAttention(ticket, SYSTEM_ACTOR, recommendation.reason);
+  }
+
+  const fresh = await Ticket.findById(ticket._id);
+  return toTicketJSON(fresh, now, user);
+}
+
+// ---------- Classification preview (saves nothing) ----------
+
+export async function previewClassification(user, { title, description }) {
+  if (user.role !== CUSTOMER && user.role !== ADMIN) throw forbidden();
+  const classification = await classifyTicket({ title, description });
+  // Customers only get the category suggestion (enough to pre-fill the form). Priority, reasons
+  // and matched keywords would show them which words raise their priority and SLA.
+  if (user.role === CUSTOMER) {
+    return {
+      suggestedCategory: classification.category,
+      confidence: classification.confidence,
+      lowConfidence: classification.lowConfidence,
+    };
+  }
+  const priorityRec = recommendPriority({ description: `${title}\n${description}`, category: classification.category });
+  return {
+    suggestedCategory: classification.category,
+    confidence: classification.confidence,
+    lowConfidence: classification.lowConfidence,
+    matchedRules: classification.matchedRules,
+    suggestedPriority: priorityRec.priority,
+    priorityReason: priorityRec.reason,
+    matchedConditions: priorityRec.matchedConditions,
+  };
 }
 
 // ---------- Read ----------
@@ -118,7 +201,7 @@ export async function listTickets(user, query) {
   ]);
 
   const now = new Date();
-  return { items: tickets.map((t) => toTicketJSON(t, now)), page, limit, total };
+  return { items: tickets.map((t) => toTicketJSON(t, now, user)), page, limit, total };
 }
 
 export async function getTicket(user, id) {
@@ -127,7 +210,7 @@ export async function getTicket(user, id) {
     { path: "customerId", select: PERSON_FIELDS },
     { path: "assignedAgentId", select: PERSON_FIELDS },
   ]);
-  return toTicketJSON(ticket);
+  return toTicketJSON(ticket, new Date(), user);
 }
 
 // ---------- Update ----------
@@ -195,7 +278,7 @@ export async function updateTicket(user, id, fields, data) {
     }
   }
 
-  if (Object.keys(set).length === 0) return toTicketJSON(ticket, now);
+  if (Object.keys(set).length === 0) return toTicketJSON(ticket, now, user);
 
   // The filter repeats what we validated against: the status, and (when deadlines are being
   // recalculated) that there is still no first response. If someone else changed the ticket in
@@ -210,7 +293,7 @@ export async function updateTicket(user, id, fields, data) {
   if (!updated) throw new ApiError(409, "Ticket was modified, please reload and try again");
 
   for (const entry of logs) await logActivity(entry);
-  return toTicketJSON(updated, now);
+  return toTicketJSON(updated, now, user);
 }
 
 // ---------- Delete ----------
@@ -238,12 +321,20 @@ export async function deleteTicket(user, id) {
 
 export async function getActivity(user, id) {
   const ticket = await findAccessibleTicket(id, user);
+  const isCustomer = user.role === CUSTOMER;
   const filter = { ticketId: ticket._id };
-  if (user.role === CUSTOMER) {
-    // Customers never see that an internal note exists.
-    filter.$nor = [{ action: A.COMMENT_ADDED, "newValue.visibility": VISIBILITY.INTERNAL }];
+  if (isCustomer) {
+    // Customers never see that an internal note exists, never see triage flags, and never get
+    // the classification details (TICKET_CREATED) or assignment reasons (TICKET_ASSIGNED /
+    // REASSIGNED). Filtered in the query itself.
+    filter.$nor = [
+      { action: A.COMMENT_ADDED, "newValue.visibility": VISIBILITY.INTERNAL },
+      { action: A.NEEDS_ATTENTION_FLAGGED },
+    ];
   }
-  const entries = await ActivityLog.find(filter)
+  const query = ActivityLog.find(filter);
+  if (isCustomer) query.select("-newValue.classification -newValue.reason");
+  const entries = await query
     .sort({ createdAt: 1, _id: 1 })
     .populate("performedBy", "name role")
     .lean();

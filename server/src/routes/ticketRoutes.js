@@ -6,6 +6,8 @@ import {
   createTicketRules,
   updateTicketRules,
   listTicketsRules,
+  classifyPreviewRules,
+  assignRules,
 } from "../validators/ticketValidators.js";
 import { createCommentRules } from "../validators/commentValidators.js";
 import { validate } from "../middleware/validate.js";
@@ -22,6 +24,10 @@ const { CUSTOMER, ADMIN } = ROLES;
 router.use(authenticate);
 
 router.post("/", requireRole(CUSTOMER, ADMIN), createTicketRules, validate, tickets.create);
+// Declared before the /:id routes. Suggests category + priority for a draft; saves nothing.
+router.post("/classify-preview", requireRole(CUSTOMER, ADMIN), classifyPreviewRules, validate, tickets.classifyPreview);
+router.post("/:id/recommend-assignment", requireRole(ADMIN), ticketIdParam, validate, tickets.recommend);
+router.post("/:id/assign", requireRole(ADMIN), assignRules, validate, tickets.assign);
 router.get("/", listTicketsRules, validate, tickets.list);
 router.get("/:id", ticketIdParam, validate, tickets.getOne);
 router.patch("/:id", updateTicketRules, validate, tickets.update);

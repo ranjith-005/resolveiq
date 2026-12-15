@@ -36,6 +36,21 @@ export const createTicketRules = [
     .isMongoId().withMessage("customerId must be a valid id"),
 ];
 
+export const classifyPreviewRules = [
+  body("title").exists().withMessage("Title is required").bail(),
+  textField("title", 150, "Title"),
+  body("description").exists().withMessage("Description is required").bail(),
+  textField("description", 5000, "Description"),
+];
+
+export const assignRules = [
+  ...ticketIdParam,
+  body("agentId")
+    .optional()
+    .isString().withMessage("agentId must be a valid id").bail()
+    .isMongoId().withMessage("agentId must be a valid id"),
+];
+
 // Which fields a role may send is decided in the service; here we only check types and values.
 export const updateTicketRules = [
   ...ticketIdParam,
