@@ -11,7 +11,8 @@
     "seed": "node src/seed/seed.js",
     "verify:models": "node scripts/verify-models.mjs",
     "verify:auth": "node scripts/verify-auth.mjs",
-    "verify:tickets": "node scripts/verify-tickets.mjs"
+    "verify:tickets": "node scripts/verify-tickets.mjs",
+    "verify:intelligence": "node scripts/verify-intelligence.mjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

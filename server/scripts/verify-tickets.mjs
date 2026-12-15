@@ -84,24 +84,27 @@ async function runChecks() {
   // ---------- Create ----------
   const r1 = await call("POST", "/tickets", T.c1, { title: "Printer offline", description: "The office printer is offline." });
   const t1 = r1.data;
-  await check("Create: customer gets 201 with defaults GENERAL / MEDIUM / OPEN", () =>
-    expect(r1, 201, t1?.category === "GENERAL" && t1?.priority === "MEDIUM" && t1?.status === OPEN));
+  // Phase 4: with no category sent, "Printer offline" classifies as GENERAL (low confidence),
+  // and GENERAL's default priority is LOW.
+  await check("Create: customer gets 201, classified GENERAL / LOW / OPEN", () =>
+    expect(r1, 201, t1?.category === "GENERAL" && t1?.priority === "LOW" && t1?.status === OPEN));
   await check("Create: ticketId is TKT-<number> and belongs to the customer", () =>
     ({ ok: /^TKT-\d+$/.test(t1?.ticketId) && t1?.customerId === String(c1._id), detail: JSON.stringify(t1) }));
-  await check("Create: MEDIUM deadlines from defaults (240 / 4320 minutes after createdAt)", () => ({
-    ok: minutesBetween(t1.createdAt, t1.firstResponseDeadline) === 240 && minutesBetween(t1.createdAt, t1.resolutionDeadline) === 4320,
+  await check("Create: LOW deadlines from defaults (1440 / 10080 minutes after createdAt)", () => ({
+    ok: minutesBetween(t1.createdAt, t1.firstResponseDeadline) === 1440 && minutesBetween(t1.createdAt, t1.resolutionDeadline) === 10080,
     detail: `${t1.createdAt} ${t1.firstResponseDeadline} ${t1.resolutionDeadline}`,
   }));
   await check("Create: response includes computed sla state", () =>
     t1?.sla?.isFirstResponseOverdue === false && t1?.sla?.isResolutionOverdue === false);
   await check("Create: TICKET_CREATED activity logged with category and priority", async () => {
     const logs = await logsFor(t1._id, A.TICKET_CREATED);
-    return { ok: logs.length === 1 && logs[0].newValue?.priority === "MEDIUM" && String(logs[0].performedBy) === String(c1._id), detail: JSON.stringify(logs) };
+    return { ok: logs.length === 1 && logs[0].newValue?.priority === "LOW" && String(logs[0].performedBy) === String(c1._id), detail: JSON.stringify(logs) };
   });
 
   const r2 = await call("POST", "/tickets", T.c1, {
     title: "Payment failed twice",
-    description: "My card payment failed but money was taken.",
+    // Phase 4: customers can't set priority any more, so the text itself must classify as HIGH.
+    description: "My payment was deducted but the order failed.",
     category: "PAYMENT",
     priority: "HIGH",
   });
@@ -246,7 +249,7 @@ async function runChecks() {
       ok:
         asc === [t1, t2, t3].map((t) => t.ticketId).join() &&
         desc === [t3, t2, t1].map((t) => t.ticketId).join() &&
-        dl === [t2, t1, t3].map((t) => t.ticketId).join(), // HIGH 30m, MEDIUM 240m, LOW 1440m
+        dl === [t2, t1, t3].map((t) => t.ticketId).join(), // HIGH 30m, then LOW 1440m (t1 created before t3)
       detail: `${asc} | ${desc} | ${dl}`,
     };
   });
@@ -302,9 +305,9 @@ async function runChecks() {
         minutesBetween(t1.createdAt, r.data.resolutionDeadline) === 600
     );
   });
-  await check("Priority: PRIORITY_CHANGED logged MEDIUM -> HIGH", async () => {
+  await check("Priority: PRIORITY_CHANGED logged LOW -> HIGH", async () => {
     const logs = await logsFor(t1._id, A.PRIORITY_CHANGED);
-    return { ok: logs.length === 1 && logs[0].previousValue === "MEDIUM" && logs[0].newValue === "HIGH", detail: JSON.stringify(logs) };
+    return { ok: logs.length === 1 && logs[0].previousValue === "LOW" && logs[0].newValue === "HIGH", detail: JSON.stringify(logs) };
   });
   await call("POST", `/tickets/${t1._id}/comments`, T.admin, { message: "Looking into it." });
   await check("Priority: change after first response keeps deadlines", async () => {
@@ -546,7 +549,7 @@ async function runChecks() {
       return expect(
         r,
         409,
-        after.priority === "MEDIUM" && after.firstResponseDeadline.getTime() === before.firstResponseDeadline.getTime()
+        after.priority === before.priority && after.firstResponseDeadline.getTime() === before.firstResponseDeadline.getTime()
       );
     } finally {
       Ticket.findOneAndUpdate = orig;

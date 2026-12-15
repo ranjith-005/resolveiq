@@ -6,7 +6,10 @@ import {
   updateTicket,
   deleteTicket,
   getActivity,
+  previewClassification,
+  toTicketJSON,
 } from "../services/ticket.service.js";
+import { recommendForTicket, assignByAdmin } from "../services/ticketAssignment.service.js";
 import { sendSuccess } from "../utils/response.js";
 
 // Inputs are read with matchedData(): only validated (and sanitized) values reach the services.
@@ -42,4 +45,17 @@ export async function remove(req, res) {
 
 export async function activity(req, res) {
   sendSuccess(res, 200, await getActivity(req.user, ticketId(req)));
+}
+
+export async function classifyPreview(req, res) {
+  sendSuccess(res, 200, await previewClassification(req.user, bodyData(req)));
+}
+
+export async function recommend(req, res) {
+  sendSuccess(res, 200, await recommendForTicket(req.user, ticketId(req)));
+}
+
+export async function assign(req, res) {
+  const ticket = await assignByAdmin(req.user, ticketId(req), bodyData(req));
+  sendSuccess(res, 200, toTicketJSON(ticket, new Date(), req.user), "Ticket assigned");
 }
