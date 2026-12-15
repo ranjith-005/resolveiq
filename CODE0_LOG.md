@@ -60,13 +60,48 @@ Record of how Code0 was used while building ResolveIQ. Every entry records a rea
 ---
 
 ## Activity 4 – Intelligent Assignment Logic
-**Date/time:**
+**Date/time:** 2026-12-15
 **Prompt I gave Code0:**
-**What Code0 suggested / plan:**
-**What I accepted / changed and why:**
-**How I verified it:**
+> Phase 4 of ResolveIQ: the intelligent processing module (docs/SPEC.md sections 4.3, 4.4, 4.5, 8.4, 9.1, 9.2, 9.3). Read those sections and the existing ticket code first. Show me the plan and wait for my approval before writing code. Work on the current branch phase-4-intelligence.
+> 1. Classification service: normalize title + description, match weighted keyword rules per category, rules kept as data in one file, return { category, confidence, matchedRules }, GENERAL + low-confidence flag below a proposed threshold, behind a classifier interface so an ML/LLM classifier can replace it.
+> 2. Priority service: critical/urgency keywords + category rules, satisfying the spec table (service unavailable → CRITICAL, payment deducted but order failed → HIGH, account access → HIGH, minor feature issue → MEDIUM, information request → LOW); return { priority, reason, matchedConditions }.
+> 3. Assignment service: eligible = active AVAILABLE agents supporting the category; workload = ASSIGNED/IN_PROGRESS/WAITING_FOR_CUSTOMER tickets; score = expertise − workload penalty (propose numbers); deterministic tie-break; no agent → unassigned + needsAttention.
+> 4. Wire into POST /tickets: store suggested vs final category/priority, auto-assign and log, SLA from the final priority.
+> 5. Endpoints: POST /tickets/:id/recommend-assignment (ADMIN, read-only), POST /tickets/:id/assign (ADMIN, manual override or recommendation, atomic with 409), POST /tickets/classify-preview (CUSTOMER, ADMIN, saves nothing).
+> 6. scripts/verify-intelligence.mjs covering the spec examples, 2+ cases per category, workload balancing, ineligible agents, tie-break, read-only recommend, manual override, 400/403 cases and concurrent assign; verify:models, verify:auth and verify:tickets must still pass. Do not commit until I've reviewed the plan and the verify output.
+
+**What Code0 suggested / plan:** (plan `6b2120cba25f3964b64aefbf`, see `.code0/tasks/`)
+- Before planning, Code0 asked me four questions. My answers:
+  - Customers' category is honoured but their priority is not.
+  - Replace AGENT_ASSIGNED with TICKET_ASSIGNED, TICKET_REASSIGNED and NEEDS_ATTENTION_FLAGGED.
+  - Hide suggestedCategory, suggestedPriority and needsAttention from customers.
+  - "You decide" on flagging low-confidence classifications. Code0 chose to flag them.
+- Rules are kept as data in `src/intelligence/rules.js`.
+  - Weighted keyword rules per category.
+  - Classification confidence = (winning score ÷ total score) × min(1, winning score ÷ 4). Below 0.4 the result is GENERAL with a low-confidence flag.
+  - Priority rules map the spec table. If none match, GENERAL defaults to LOW and every other category to MEDIUM.
+- The classifier interface is async, with `classifyTicket`, `setClassifier` and `ruleBasedClassifier`.
+- Assignment score = 10 for supporting the category, + 2 for a specialist (≤ 2 categories), − 3 per active ticket. Ties are broken by lower workload, then older account, then `_id`.
+- Assignment is a single conditional write, so a concurrent assign gets a 409. Auto-assignment runs as a SYSTEM actor through the existing status-transition table.
+
+**What I accepted / changed and why:** I accepted the plan. After the security review, Code0 made these changes:
+- In classify-preview, customers now see only the suggested category, not the priority, reasons or matched keywords. Showing those told them which words raise their priority and SLA.
+- A customer ticket that becomes CRITICAL from its text alone is flagged (`needsAttention` plus a NEEDS_ATTENTION_FLAGGED entry) so an admin confirms it. It keeps the CRITICAL SLA in the meantime.
+- Assignment reasons (agent workload, availability and scores) are kept in the log but hidden from customers' activity view. Before this they were in the visible description.
+- Two extra HIGH priority rules beyond the spec table: duplicate charge and fraud/unauthorised activity.
+
+**How I verified it:** All four scripts ran against the throwaway `resolveiq_verify` database, which was dropped afterwards.
+- `npm --prefix server run verify:intelligence`: 80 passed, 0 failed.
+- `npm --prefix server run verify:tickets`: 111 passed, 0 failed. Five expectations were updated on purpose, because classification now sets the category and priority.
+- `npm --prefix server run verify:auth`: 40 passed, 0 failed.
+- `npm --prefix server run verify:models`: 48 passed, 0 failed.
+
 **Problems found and fixed:**
-**Commit:**
+- The security review found a medium issue: customers could raise their own priority and SLA through the ticket text, and classify-preview showed them which words work. Fixed with the category-only preview and the CRITICAL flag. It also found a low issue: assignment reasons leaked to customers. Fixed by hiding them.
+- One new verify check first failed because of a bug in the check itself: a case-insensitive "BUSY" match hit the agent's name, "Dina Busy". The check was tightened; the code was correct.
+- **Known limitation:** customers can still get HIGH priority, and a shorter SLA, by using words like "password" or "hacked" in their ticket. Only CRITICAL is flagged for admin confirmation. Keyword rules are explainable, but anyone who knows the words can game them. Options include flagging customer-raised HIGH as well, weighing the customer's history, or moving to a trained classifier behind the existing interface.
+
+**Commit:** `fbfb230` Phase 4: classification, priority and assignment services, assign/recommend/classify-preview endpoints, verify:intelligence
 
 ---
 
