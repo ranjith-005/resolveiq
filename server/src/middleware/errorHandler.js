@@ -12,6 +12,8 @@ export function notFound(req, res, next) {
 export function errorHandler(err, req, res, next) {
   let statusCode = err.statusCode || err.status || 500;
   let message = err.message || "Internal server error";
+  // Per-field details, [{ field, message }]: set by ApiError (validate middleware) or below.
+  let errors = Array.isArray(err.errors) ? err.errors : undefined;
 
   // Errors raised by express.json() while reading the request body
   if (err.type === "entity.parse.failed") {
@@ -20,6 +22,17 @@ export function errorHandler(err, req, res, next) {
   } else if (err.type === "entity.too.large") {
     statusCode = 413;
     message = "Request body is too large";
+  } else if (err.name === "ValidationError" && err.errors) {
+    // Mongoose schema validation that got past the request validators
+    statusCode = 400;
+    message = "Validation failed";
+    errors = Object.values(err.errors).map((e) => ({ field: e.path, message: e.message }));
+  } else if (err.code === 11000) {
+    // Unique index violation, e.g. two registrations with the same email at the same moment
+    const field = Object.keys(err.keyValue || err.keyPattern || {})[0];
+    statusCode = 409;
+    message = field === "email" ? "Email is already registered" : "Duplicate value";
+    errors = field ? [{ field, message }] : undefined;
   }
 
   if (statusCode < 400 || statusCode > 599) statusCode = 500;
@@ -31,6 +44,7 @@ export function errorHandler(err, req, res, next) {
   }
 
   const body = { success: false, message };
+  if (errors && statusCode < 500) body.errors = errors;
   if (!env.isProduction) body.stack = err.stack;
 
   res.status(statusCode).json(body);

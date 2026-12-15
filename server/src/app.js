@@ -7,6 +7,10 @@ import { notFound, errorHandler } from "./middleware/errorHandler.js";
 
 const app = express();
 
+// On Render the app sits behind one reverse proxy. Trusting exactly one hop makes req.ip the
+// real client address (from X-Forwarded-For), which the auth rate limiter keys on.
+if (env.isProduction) app.set("trust proxy", 1);
+
 // Security middleware
 app.use(helmet());
 app.use(cors({ origin: env.clientUrl, credentials: true }));
