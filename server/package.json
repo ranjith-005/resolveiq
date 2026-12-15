@@ -9,14 +9,19 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "seed": "node src/seed/seed.js",
-    "verify:models": "node scripts/verify-models.mjs"
+    "verify:models": "node scripts/verify-models.mjs",
+    "verify:auth": "node scripts/verify-auth.mjs",
+    "verify:tickets": "node scripts/verify-tickets.mjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "express-validator": "^7.3.2",
     "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.5"
   }
 }

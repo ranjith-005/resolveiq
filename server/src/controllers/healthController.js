@@ -1,8 +1,8 @@
 import { isDbConnected } from "../config/db.js";
+import { sendSuccess } from "../utils/response.js";
 
 export function getHealth(req, res) {
-  res.status(200).json({
-    success: true,
+  sendSuccess(res, 200, {
     status: "ok",
     db: isDbConnected() ? "connected" : "disconnected",
   });
