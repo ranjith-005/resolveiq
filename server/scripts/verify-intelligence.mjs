@@ -420,6 +420,32 @@ async function runChecks() {
     return { ok: fieldError(r, "title"), detail: summary(r) };
   });
 
+  // ---------- Rate limit: 60 previews per customer per 15 minutes ----------
+  const cp = await mk("Pia Preview", "cp@example.test", ROLES.CUSTOMER);
+  const cpToken = signToken(cp);
+  const preview = (token) => call("POST", "/tickets/classify-preview", token, { title: "Refund", description: "I want my money back" });
+  const previewStatuses = [];
+  for (let i = 0; i < 60; i++) previewStatuses.push((await preview(cpToken)).status);
+  await check("Rate limit: a customer's first 60 previews succeed", () => ({
+    ok: previewStatuses.every((s) => s === 200),
+    detail: previewStatuses.join(","),
+  }));
+  await check("Rate limit: the 61st preview gets 429 JSON", async () => {
+    const r = await preview(cpToken);
+    return {
+      ok: r.status === 429 && r.body?.success === false && r.body.message === "Too many classification previews, please try again in 15 minutes",
+      detail: summary(r),
+    };
+  });
+  await check("Rate limit: another customer's previews are unaffected", async () => expect(await preview(T.c1), 200));
+  await check("Rate limit: previews have their own budget, the limited customer can still create a ticket", async () =>
+    expect(await call("POST", "/tickets", cpToken, { title: "After previews", description: "Still allowed to create" }), 201));
+  await check("Rate limit: admins are exempt from the preview limit (61 previews)", async () => {
+    const adminStatuses = [];
+    for (let i = 0; i < 61; i++) adminStatuses.push((await preview(T.admin)).status);
+    return { ok: adminStatuses.every((s) => s === 200), detail: adminStatuses.filter((s) => s !== 200).join(",") };
+  });
+
   // ================= recommend-assignment =================
   await check("Recommend: read-only; returns candidates and leaves the ticket untouched", async () => {
     const before = JSON.stringify(await Ticket.findById(specDoc._id).lean());

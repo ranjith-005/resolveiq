@@ -18,6 +18,18 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
+// A short HMAC secret can be brute-forced, letting anyone forge login tokens. The secret itself is
+// never printed.
+const MIN_JWT_SECRET_LENGTH = 32;
+const jwtSecretLength = process.env.JWT_SECRET.trim().length;
+if (jwtSecretLength < MIN_JWT_SECRET_LENGTH) {
+  console.error(
+    `JWT_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters (it has ${jwtSecretLength}).\n` +
+      `Generate one with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+  );
+  process.exit(1);
+}
+
 const port = Number(process.env.PORT);
 if (!Number.isInteger(port) || port <= 0) {
   console.error(`Invalid PORT "${process.env.PORT}": it must be a positive whole number.`);

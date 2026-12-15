@@ -577,6 +577,35 @@ async function runChecks() {
     return expect(r, 200, (await Ticket.countDocuments({ _id: t5._id })) === 0);
   });
   await check("Delete: deleted ticket now returns 404", async () => expect(await call("GET", `/tickets/${t1._id}`, T.c1), 404));
+
+  // ---------- Rate limit: 20 ticket creations per customer per 15 minutes ----------
+  const c3 = await mk("Rae Limit", "c3@example.test", ROLES.CUSTOMER);
+  const c3Token = signToken(c3);
+  const createAs = (token, i) => call("POST", "/tickets", token, { title: `Limit ${i}`, description: "Rate limit check" });
+  const statuses = [];
+  for (let i = 1; i <= 20; i++) statuses.push((await createAs(c3Token, i)).status);
+  await check("Rate limit: a customer's first 20 ticket creations succeed", () => ({
+    ok: statuses.every((s) => s === 201),
+    detail: statuses.join(","),
+  }));
+  const over = await createAs(c3Token, 21);
+  await check("Rate limit: the 21st creation gets 429 JSON", () => ({
+    ok: over.status === 429 && over.body?.success === false && over.body.message === "Too many tickets created, please try again in 15 minutes",
+    detail: summary(over),
+  }));
+  await check("Rate limit: nothing was created by the refused request", async () =>
+    (await Ticket.countDocuments({ customerId: c3._id })) === 20);
+  await check("Rate limit: keyed per user, another customer on the same IP can still create", async () =>
+    expect(await createAs(T.c2, "other"), 201));
+  await check("Rate limit: admins are exempt (21 creations all succeed)", async () => {
+    const adminStatuses = [];
+    for (let i = 1; i <= 21; i++) {
+      adminStatuses.push(
+        (await call("POST", "/tickets", T.admin, { title: `Admin ${i}`, description: "Bulk entry", customerId: String(c2._id) })).status
+      );
+    }
+    return { ok: adminStatuses.every((s) => s === 201), detail: adminStatuses.join(",") };
+  });
 }
 
 async function main() {
