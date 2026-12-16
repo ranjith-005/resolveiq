@@ -32,30 +32,102 @@ Record of how Code0 was used while building ResolveIQ. Every entry records a rea
   - With my real `.env`, `npm run dev` connects to MongoDB Atlas and `GET /api/v1/health` returns `db: "connected"`.
   - An unknown route returns the 404 JSON response.
 - Not yet verified: the 400 and 413 error responses. Tests in Phase 7 will cover them.
-**Problems found and fixed:**
-**Commit:**
+
+**Problems found and fixed:** None at this stage.
+
+**Commit:** `5d96ca9` Phase 1: Express backend scaffold, env validation, health check ([PR #1](https://github.com/ranjith-005/resolveiq/pull/1))
 
 ---
 
 ## Activity 2 – Database Schema Development
-**Date/time:**
-**Prompt I gave Code0:**
-**What Code0 suggested / plan:**
+**Date/time:** 2026-12-15, 14:28–14:42
+**Prompt I gave Code0:** (as Code0 recorded it in `.code0/tasks/6b20fd4b64032c3550540171.md`)
+> Create the Mongoose models in server/src/models from SPEC sections 4, 6.3 and 7: shared constants in utils/constants.js; User (bcrypt pre-save, comparePassword, toJSON hides password/__v); Ticket with atomic Counter-based TKT-1001 IDs, needsAttention and indexes; Comment; ActivityLog (createdAt only); SLAConfiguration; and an idempotent seed script (npm run seed, refuses in production) with demo users, SLA configs, ~10 tickets, comments and activity logs. No routes, controllers or auth.
+
+Follow-up reply, after Code0 reported it couldn't run the model checks:
+> Yes, put the helper in the repo at server/scripts/verify-models.mjs and resubmit. Condition: it must not touch the dev data. Make it connect to a separate database named resolveiq_verify (same cluster, override dbName), create whatever it needs, and drop that database at the end even if a check fails. It should print a clear PASS/FAIL line per check and exit with code 1 if any check fails. Add "verify:models": "node scripts/verify-models.mjs" to package.json scripts. Also delete src/models/.gitkeep in the same plan.
+
+**What Code0 suggested / plan:** (plan `6b20fd4b64032c3550540171`)
+- **Shared enums in `utils/constants.js`:** roles, statuses, categories, priorities, visibilities and activity actions.
+- **User model:** bcrypt cost-10 hashing in a pre-save hook, `password` with `select: false`, `comparePassword()`, and `toJSON` that strips `password` and `__v`.
+- **Ticket model:** a `Counter` collection with an atomic `$inc` gives `TKT-1001` style IDs. It also has `needsAttention`, a unique `ticketId`, 4 query indexes and a text index on title + description.
+- **Other models:** Comment (PUBLIC/INTERNAL, `createdAt` only), ActivityLog (`createdAt` only, `performedBy` null for system actions) and SLAConfiguration (one per priority).
+- **`npm run seed`:** idempotent and refuses to run in production. It creates 7 users, 4 SLA configs, 10 tickets, 8 comments and 52 activity logs.
+- **Revised plan for the checks:** `scripts/verify-models.mjs` connects with `dbName: "resolveiq_verify"`. It refuses to write if it's connected to any other database or if `NODE_ENV=production`, and drops the database in a `finally` block.
+
 **What I accepted / changed and why:**
+- **Models and seed:** accepted as proposed.
+- **Where the checks run:** Code0 first ran the model checks with a helper outside the repo, which it couldn't write. Code0 offered two options: leave these checks to the later Jest tests, or commit the helper. I chose to commit it, with the conditions in the follow-up reply. That way the checks can be rerun at any time and can never touch the dev data.
+
 **How I verified it:**
+- **Code0's checks before the helper:** syntax check, the production refusal, and two seed runs that both gave the same counts (7 users, 4 SLA configs, 10 tickets, 8 comments, 52 logs, 1 counter). This shows the seed is idempotent.
+- **`npm run verify:models`:** 48 passed, 0 failed. This includes bcrypt `$2b$10$` hashes, `TKT-1001`/`TKT-1002`, 20 concurrent creates getting distinct IDs, all 5 ticket indexes and the cleanup of `resolveiq_verify`. Rerun on 2026-12-16 at commit `57e3f0d`: same result.
+
 **Problems found and fixed:**
-**Commit:**
+- Code0 couldn't write the verification helper outside the repo, so the model checks didn't run the first time. Fixed by moving the helper into the repo.
+- Code0's commit `57e3f0d` added the script but left out the `verify:models` entry in `package.json` and the `.gitkeep` deletion. Without them, `npm run verify:models` wouldn't work on `main`. Both were committed separately in `3bcf91b`.
+
+**Commit:** `52eed90` Phase 2: Mongoose models, ticket ID counter and seed script ([PR #2](https://github.com/ranjith-005/resolveiq/pull/2)); `57e3f0d` + `3bcf91b` model verification script ([PR #3](https://github.com/ranjith-005/resolveiq/pull/3))
 
 ---
 
 ## Activity 3 – API Development
-**Date/time:**
-**Prompt I gave Code0:**
+**Date/time:** 2026-12-15, 14:50–15:26
+**Prompt I gave Code0:** two prompts, one for auth and one for tickets and comments, as Code0 recorded them in `.code0/tasks/`.
+
+Phase 3A, auth (`6b2105d5d7eb80308e130b4d`):
+> Implement authentication in server/src (routes -> controllers -> services -> models, validators in src/validators): install express-validator, jsonwebtoken, express-rate-limit; unified response shape + utils/ApiError + validate middleware; POST /api/v1/auth/register, /login, /logout, GET /me; JWT {sub, role} 1 day; middleware/auth.js and requireRole.js; rate-limit register/login 10/15min; trust proxy in production. Per docs/SPEC.md sections 4.1, 8.1 and 11. No ticket routes.
+
+Phase 3B, tickets and comments (`6b210b6fd7eb80308e130d26`):
+> Phase 3B: implement tickets and comments per docs/SPEC.md 4.2, 4.6, 4.7, 4.8, 8.2, 8.5 — routes -> controllers -> services, express-validator validators, auth + requireRole; role-scoped access in service layer (customer 404 for others' tickets, agent only assigned, admin all); services/sla.service.js (calculateDeadlines, getSlaState, priority-change recalculation policy); services/ticketStatus.service.js single transition table; POST/GET list/GET one/PATCH/DELETE /tickets, GET /tickets/:id/activity, POST/GET /tickets/:id/comments; activity logs for every change. No assignment/classification/agent/analytics endpoints. Same branch phase-3-api.
+
 **What Code0 suggested / plan:**
-**What I accepted / changed and why:**
+- **Auth (3A):**
+  - Every response uses one shape, `{ success, data, message }`. Errors go through `ApiError` with `errors: [{ field, message }]`. Mongoose validation errors map to 400 and duplicate keys to 409.
+  - Register only reads `name`, `email` and `password`, so a `role` in the body can never reach the model.
+  - A wrong password and an unknown email return the same 401 message.
+  - The JWT holds `{ sub, role }`, is HS256-only and lasts 1 day. `authenticate` reloads the user on every request, so a deactivated account is blocked straight away.
+  - Register and login share a budget of 10 requests per 15 minutes. Logout is stateless: the frontend deletes the token.
+- **Tickets (3B):**
+  - Every access rule goes through `findAccessibleTicket()` in the service layer. A customer or agent gets 404 for a ticket outside their scope, so it can't be told apart from a missing one.
+  - One `TRANSITIONS` table is the only source of status rules. An invalid change gets a 400 that lists the allowed next statuses.
+  - SLA deadlines come from the active SLAConfiguration, with built-in defaults as a fallback. Overdue flags are computed, never stored.
+  - Updates are conditional writes, so a concurrent change gets a 409.
+  - INTERNAL comments and their activity entries are filtered out for customers in the database query itself. Only a PUBLIC staff reply sets `firstResponseAt`.
+
+**What I accepted / changed and why:** I accepted both plans. Code0 asked me 5 questions, and its plans record my answers:
+- **Verification (3A):** a committed `verify-auth.mjs` built like `verify:models`, so the auth checks can be rerun later.
+- **Admin-created tickets (3B):** an admin must send a `customerId` for an active customer. A customer who sends one gets a 400.
+- **No SLA configuration for a priority (3B):** fall back to the spec defaults (CRITICAL 15m/4h, HIGH 1h/1d, MEDIUM 4h/3d, LOW 24h/7d).
+- **An agent requesting a ticket not assigned to them (3B):** 404, the same as customers, so there's one "not found or not yours" path.
+- **Reopening (3B):** the customer can reopen within 7 days of `resolvedAt`, an admin at any time, an agent never.
+
 **How I verified it:**
+- **Code0's scripts**, rerun on 2026-12-16 at commit `50703c6`:
+  - `verify:tickets`: 111 passed, 0 failed
+  - `verify:auth`: 40 passed, 0 failed
+  - `verify:models`: 48 passed, 0 failed
+- **My own manual checks against `npm run dev` on Atlas (2026-12-15):**
+  - **Auth (9 checks, all as expected):**
+    - Register returns 201 as CUSTOMER, even with `"role":"ADMIN"` in the body.
+    - A duplicate email gets 409, and the weak password `abc` gets 400 with a `password` field error.
+    - Login returns a token. A wrong password and an unknown email both get 401 with the same message.
+    - `/auth/me` gets 401 with no token or a broken token, and returns the user with no password when the token is valid.
+    - The 11th quick login attempt gets 429.
+  - **Tickets (10 checks, all as expected):**
+    - customer1 created TKT-1011 with both deadlines set.
+    - customer1 got 404 on customer2's ticket. An empty title and priority `URGENT` both got 400.
+    - An agent not assigned to the ticket got 404.
+    - ASSIGNED → RESOLVED got 400 "Allowed next statuses: IN_PROGRESS". ASSIGNED → IN_PROGRESS → RESOLVED → CLOSED all worked.
+    - The ticket's customer didn't see the INTERNAL note. The INTERNAL note left `firstResponseAt` null, and the first PUBLIC reply set it.
+    - Deleting an assigned ticket was refused with 400.
+    - `?status=OPEN&priority=HIGH&q=payment` returned only the matching ticket.
+
 **Problems found and fixed:**
-**Commit:**
+- **Security review:** the 3B commit includes Code0's security review. Its open findings, no limit on ticket creation and no check on `JWT_SECRET` strength, were fixed in the Activity 5 follow-up.
+- **Rate limit while testing:** in manual testing, register and login share one budget of 10 per 15 minutes, so the 429 can come earlier than the "11th attempt" when other auth calls come first. This is intended. The server is restarted, which resets the in-memory limiter, before running the 429 check.
+
+**Commit:** `eadcad0` Phase 3A: JWT auth, role middleware, rate limiting, verify:auth; `50703c6` verify-tickets script, run verification, security review ([PR #4](https://github.com/ranjith-005/resolveiq/pull/4))
 
 ---
 
@@ -106,13 +178,39 @@ Record of how Code0 was used while building ResolveIQ. Every entry records a rea
 ---
 
 ## Activity 5 – Debugging and Testing
-**Date/time:**
-**Prompt I gave Code0:**
-**What Code0 suggested / plan:**
-**What I accepted / changed and why:**
-**How I verified it:**
+**Date/time:** 2026-12-15, 20:02–20:18
+**Prompt I gave Code0:** (as Code0 recorded it in `.code0/tasks/6b214f2ed7eb80308e131f90.md`)
+> Follow-up on phase-4-intelligence, plan first: 1) rate limit POST /tickets and POST /tickets/classify-preview per logged-in user (key by user id), e.g. 20 requests / 15 min, same 429 format as auth; 2) refuse to start if JWT_SECRET is shorter than 32 characters (config/env.js); 3) add checks for both to the verify scripts, all four scripts must pass.
+
+**What Code0 suggested / plan:** (plan `6b214f2ed7eb80308e131f90`)
+- **Why:** the Phase 3 and Phase 4 security reviews had flagged two gaps. Anyone could create tickets or call classify-preview without limit, and nothing checked how strong `JWT_SECRET` was.
+- **Per-user rate limits:**
+  - A `perUserLimiter` keyed by user ID, not IP. It sits after `authenticate` and `requireRole`, so a 403 doesn't count against anyone's budget.
+  - Both limiters reuse the auth limiter's 429 JSON response.
+- **`JWT_SECRET` check:** `config/env.js` exits on startup if the secret is shorter than 32 characters, after trimming. The message includes a command to generate a new secret and never prints the secret itself.
+- **New checks:**
+  - **`verify-auth`:** 31 characters is rejected, exactly 32 is accepted, and padding with spaces doesn't get round the check.
+  - **`verify-tickets`:** the 21st create gets 429, a second customer on the same IP is unaffected, and an admin isn't limited.
+  - **`verify-intelligence`:** the 61st preview gets 429, and previews don't use up the creation budget.
+
+**What I accepted / changed and why:** I left three decisions to Code0 ("you decide") and accepted its choices:
+- **20 creates, but 60 previews per 15 minutes, counted separately:** the form calls preview while the customer types, so previews shouldn't use up the creation budget.
+- **Admins exempt:** they are trusted staff who may enter tickets in bulk for customers.
+- **If my local `JWT_SECRET` was too short:** Code0 would stop and tell me rather than read or change `.env`.
+
+**How I verified it:** All four scripts, rerun on 2026-12-16 at commit `c98634f` against the throwaway `resolveiq_verify` database:
+- `verify:auth`: 44 passed, 0 failed (40 before this change)
+- `verify:tickets`: 116 passed, 0 failed
+- `verify:intelligence`: 85 passed, 0 failed
+- `verify:models`: 48 passed, 0 failed
+
 **Problems found and fixed:**
-**Commit:**
+- No limit on ticket creation or classify-preview, so one customer could flood the queue or probe the classifier. Fixed with the per-user limits.
+- A weak `JWT_SECRET` would make tokens easier to forge. The server now refuses to start with one.
+
+After this, the Code0 usage limit was reached. The Jest + Supertest suite and the later testing were done with Claude Code. See "Work done without Code0 (Claude Code)" below.
+
+**Commit:** `969fce8` Refuse to start with a JWT_SECRET under 32 characters; `c98634f` Run all four verify scripts ([PR #6](https://github.com/ranjith-005/resolveiq/pull/6))
 
 ---
 
