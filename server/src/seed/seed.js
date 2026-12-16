@@ -10,9 +10,10 @@ import {
   Comment,
   ActivityLog,
   SLAConfiguration,
+  Order,
 } from "../models/index.js";
 import { ACTIVITY_ACTIONS, VISIBILITY } from "../utils/constants.js";
-import { DEMO_PASSWORDS, users, slaConfigurations, tickets, comments } from "./data.js";
+import { DEMO_PASSWORDS, users, slaConfigurations, orders, tickets, comments } from "./data.js";
 
 if (env.isProduction) {
   console.error("Refusing to seed: NODE_ENV is production.");
@@ -20,9 +21,10 @@ if (env.isProduction) {
 }
 
 const MINUTE = 60 * 1000;
-const ALL_MODELS = [User, Counter, Ticket, Comment, ActivityLog, SLAConfiguration];
+const ALL_MODELS = [User, Counter, Ticket, Comment, ActivityLog, SLAConfiguration, Order];
 
 const addMinutes = (date, minutes) => new Date(date.getTime() + minutes * MINUTE);
+const daysAgo = (now, days) => addMinutes(now, -days * 24 * 60);
 
 // Saves a document with the dates we set ourselves instead of "now".
 const saveWithDates = (doc) => doc.save({ timestamps: false });
@@ -48,6 +50,33 @@ async function seedSla() {
   return Object.fromEntries(slaConfigurations.map((sla) => [sla.priority, sla]));
 }
 
+async function seedOrders(userByKey) {
+  const now = new Date();
+  const byNumber = {};
+  for (const o of orders) {
+    const createdAt = daysAgo(now, o.createdDaysAgo);
+    const order = new Order({
+      orderNumber: o.orderNumber,
+      customerId: userByKey[o.customer]._id,
+      items: o.items,
+      totalAmount: o.items.reduce((sum, i) => sum + i.price * i.quantity, 0),
+      paymentMethod: o.paymentMethod,
+      paymentStatus: o.paymentStatus,
+      paymentReference: o.paymentReference,
+      deliveryStatus: o.deliveryStatus,
+      courier: o.courier,
+      trackingNumber: o.trackingNumber,
+      expectedDeliveryAt: o.expectedDeliveryDaysAgo != null ? daysAgo(now, o.expectedDeliveryDaysAgo) : undefined,
+      trackingEvents: o.events.map((e) => ({ status: e.status, location: e.location, note: e.note, at: daysAgo(now, e.daysAgo) })),
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await saveWithDates(order);
+    byNumber[o.orderNumber] = order;
+  }
+  return byNumber;
+}
+
 function describeEvent(event, userByKey) {
   const A = ACTIVITY_ACTIONS;
   switch (event.action) {
@@ -66,7 +95,7 @@ function describeEvent(event, userByKey) {
   }
 }
 
-async function seedTickets(userByKey, slaByPriority) {
+async function seedTickets(userByKey, slaByPriority, orderByNumber) {
   const now = new Date();
   const created = [];
   const logs = [];
@@ -93,6 +122,7 @@ async function seedTickets(userByKey, slaByPriority) {
       resolutionDeadline: addMinutes(createdAt, sla.resolutionMinutes),
       resolvedAt: t.resolvedAfter != null ? addMinutes(createdAt, t.resolvedAfter) : null,
       needsAttention: t.needsAttention ?? false,
+      orderId: t.order ? orderByNumber[t.order]._id : null,
       createdAt,
       updatedAt: addMinutes(createdAt, lastEventAt),
     });
@@ -193,7 +223,8 @@ async function seed() {
 
   const userByKey = await seedUsers();
   const slaByPriority = await seedSla();
-  const { created, logs } = await seedTickets(userByKey, slaByPriority);
+  const orderByNumber = await seedOrders(userByKey);
+  const { created, logs } = await seedTickets(userByKey, slaByPriority, orderByNumber);
   await seedComments(created, userByKey, logs);
   await seedActivityLogs(logs);
 

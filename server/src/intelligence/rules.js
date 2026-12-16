@@ -130,3 +130,69 @@ export const DEFAULT_PRIORITY = Object.freeze({
 
 // Higher number = more urgent.
 export const PRIORITY_RANK = Object.freeze({ [LOW]: 1, [MEDIUM]: 2, [HIGH]: 3, [CRITICAL]: 4 });
+
+// ---------------------------------------------------------------------------------------------
+// Proactive outreach
+// When an order event moves an order INTO one of these states, the system opens a ticket for the
+// customer before they have to complain (channel SYSTEM). Category and priority are fixed by the
+// rule; the text is written to the customer, who sees the ticket in their portal.
+// ---------------------------------------------------------------------------------------------
+const formatDate = (d) =>
+  d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : null;
+const formatAmount = (o) => {
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: o.currency || "INR" }).format(o.totalAmount);
+  } catch {
+    return `${o.currency} ${o.totalAmount}`;
+  }
+};
+
+export const OUTREACH_RULES = Object.freeze([
+  {
+    id: "outreach.delivery_delayed",
+    field: "deliveryStatus",
+    value: "DELAYED",
+    category: DELIVERY,
+    priority: MEDIUM,
+    title: (o) => `Your order ${o.orderNumber} is delayed`,
+    description: (o, e) =>
+      [
+        `We noticed that your order ${o.orderNumber} is running late` +
+          (o.expectedDeliveryAt ? ` (it was expected by ${formatDate(o.expectedDeliveryAt)}).` : "."),
+        e.note ? `Latest courier update: ${e.note}${e.location ? ` (${e.location})` : ""}.` : null,
+        "We have opened this ticket so our delivery team can follow up with the courier. We will post updates here; you don't need to do anything, but you can reply on this ticket if you have questions.",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+  },
+  {
+    id: "outreach.delivery_failed",
+    field: "deliveryStatus",
+    value: "DELIVERY_FAILED",
+    category: DELIVERY,
+    priority: HIGH,
+    title: (o) => `Delivery attempt failed for order ${o.orderNumber}`,
+    description: (o, e) =>
+      [
+        `The courier could not deliver your order ${o.orderNumber}.`,
+        e.note ? `Courier note: ${e.note}${e.location ? ` (${e.location})` : ""}.` : null,
+        "We have opened this ticket so our delivery team can arrange another attempt. Please reply here if your address or phone number needs to be corrected.",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+  },
+  {
+    id: "outreach.payment_failed",
+    field: "paymentStatus",
+    value: "FAILED",
+    category: PAYMENT,
+    priority: HIGH,
+    title: (o) => `Payment issue on order ${o.orderNumber}`,
+    description: (o) =>
+      [
+        `The payment of ${formatAmount(o)} for your order ${o.orderNumber} did not go through, so the order is not confirmed.`,
+        "If the amount was debited from your account, failed payments are normally reversed to your account automatically by your bank or payment provider.",
+        `We have opened this ticket so our payments team can check the transaction${o.paymentReference ? ` (reference ${o.paymentReference})` : ""} and keep you updated here.`,
+      ].join("\n\n"),
+  },
+]);

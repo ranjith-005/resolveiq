@@ -22,15 +22,16 @@ export default function TicketListView({ path = '/tickets', basePath, showSort =
         status: filters.status,
         category: filters.category,
         priority: filters.priority,
+        channel: filters.channel,
         q: filters.q,
         sort: filters.sort,
         page: filters.page,
         limit: PAGE_SIZE,
       }),
     })
-  }, [path, filters.status, filters.category, filters.priority, filters.q, filters.sort, filters.page, filters.view])
+  }, [path, filters.status, filters.category, filters.priority, filters.channel, filters.q, filters.sort, filters.page, filters.view])
 
-  const hasFilters = Boolean(filters.q || filters.status || filters.category || filters.priority || view)
+  const hasFilters = Boolean(filters.q || filters.status || filters.category || filters.priority || filters.channel || view)
 
   return (
     <Card bodyClassName="">
@@ -44,7 +45,7 @@ export default function TicketListView({ path = '/tickets', basePath, showSort =
           </button>
         </div>
       ) : null}
-      <SearchFilterBar filters={filters} onChange={setFilters} showSort={showSort} />
+      <SearchFilterBar filters={filters} onChange={setFilters} showSort={showSort} showChannel />
       {loading && !data ? (
         <LoadingState label="Loading tickets…" />
       ) : error ? (

@@ -9,6 +9,7 @@ import { PriorityBadge, AvailabilityBadge, Tag } from '../../components/Badges'
 import { TextInput } from '../../components/FormFields'
 import { LoadingState, ErrorState, EmptyState } from '../../components/States'
 import { formatMinutes, formatPercent, labelize } from '../../utils/format'
+import { CHANNEL_LABELS } from '../../utils/constants'
 
 const PRIORITY_COLORS = { CRITICAL: '#dc2626', HIGH: '#ea580c', MEDIUM: '#0284c7', LOW: '#64748b' }
 const ACCENT = '#4f46e5'
@@ -16,14 +17,15 @@ const SLA_COLORS = { met: '#059669', breached: '#dc2626', pending: '#94a3b8' }
 
 async function loadAnalytics(range) {
   const params = Object.fromEntries(Object.entries(range).filter(([, v]) => v))
-  const [overview, byCategory, byPriority, agents, sla] = await Promise.all([
+  const [overview, byCategory, byPriority, byChannel, agents, sla] = await Promise.all([
     api.get('/analytics/overview', { params }),
     api.get('/analytics/tickets-by-category', { params }),
     api.get('/analytics/tickets-by-priority', { params }),
+    api.get('/analytics/tickets-by-channel', { params }),
     api.get('/analytics/agent-performance', { params }),
     api.get('/analytics/sla-performance', { params }),
   ])
-  return { overview, byCategory, byPriority, agents, sla }
+  return { overview, byCategory, byPriority, byChannel, agents, sla }
 }
 
 function ChartBox({ children, label }) {
@@ -131,7 +133,7 @@ export default function AnalyticsPage() {
             <StatCard label="Avg resolution" value={formatMinutes(data.overview.avgResolutionMinutes)} />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
             <Card title="Tickets by category">
               <ChartBox label={`Tickets by category: ${data.byCategory.map((r) => `${labelize(r.category)} ${r.count}`).join(', ')}`}>
                 <BarChart data={data.byCategory.map((r) => ({ name: labelize(r.category), count: r.count }))} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -155,6 +157,17 @@ export default function AnalyticsPage() {
                       <Cell key={r.priority} fill={PRIORITY_COLORS[r.priority]} />
                     ))}
                   </Bar>
+                </BarChart>
+              </ChartBox>
+            </Card>
+            <Card title="Tickets by channel" description="Proactive = opened by ResolveIQ itself when an order problem was detected, before the customer complained.">
+              <ChartBox label={`Tickets by channel: ${data.byChannel.map((r) => `${CHANNEL_LABELS[r.channel]} ${r.count}`).join(', ')}`}>
+                <BarChart data={data.byChannel.map((r) => ({ name: CHANNEL_LABELS[r.channel], count: r.count }))} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#475569' }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475569' }} />
+                  <Tooltip cursor={{ fill: '#ecfeff' }} />
+                  <Bar dataKey="count" name="Tickets" fill="#0891b2" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ChartBox>
             </Card>

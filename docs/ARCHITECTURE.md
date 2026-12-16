@@ -108,6 +108,8 @@ erDiagram
   USER ||--o{ COMMENT : writes
   USER ||--o{ ACTIVITY_LOG : performs
   SLA_CONFIGURATION ||--o{ TICKET : "targets by priority"
+  USER ||--o{ ORDER : "places (customerId)"
+  ORDER |o--o{ TICKET : "is about (orderId)"
   USER {
     string name
     string email UK
@@ -131,6 +133,17 @@ erDiagram
     date resolutionDeadline
     date resolvedAt
     bool needsAttention
+    enum channel "WEB | EMAIL | SYSTEM"
+  }
+  ORDER {
+    string orderNumber UK "ORD-5001"
+    number totalAmount
+    enum paymentMethod
+    enum paymentStatus
+    string paymentReference
+    enum deliveryStatus
+    string courier
+    object[] trackingEvents
   }
   COMMENT {
     string message
@@ -151,7 +164,22 @@ erDiagram
 
 A `Counter` collection holds the ticket sequence; `findOneAndUpdate` with `$inc` makes ticket numbers unique under concurrency.
 
-Indexes on tickets: `{customerId, createdAt}`, `{assignedAgentId, status}`, `{status, priority}`, `{firstResponseDeadline}` and a text index on title + description.
+Indexes on tickets: `{customerId, createdAt}`, `{assignedAgentId, status}`, `{status, priority}`, `{firstResponseDeadline}`, `{orderId, status}` (proactive outreach checks for an open ticket per order) and a text index on title + description.
+
+## Channels and proactive outreach
+
+```mermaid
+flowchart LR
+  W[Web form<br/>POST /tickets] --> P
+  E[Email provider<br/>POST /inbound/email] -->|registered customer| P
+  E -->|"[TKT-x] in subject"| C[Customer comment<br/>on that ticket]
+  O[Order system / courier<br/>POST /inbound/order-events] --> R{Order moved into<br/>DELAYED, DELIVERY_FAILED<br/>or payment FAILED?}
+  R -->|yes, no open ticket<br/>for the order| P
+  R -->|no| N[Order updated only]
+  P["openTicket()<br/>classify, priority, SLA,<br/>log, auto-assign"] --> T[(Ticket<br/>channel WEB / EMAIL / SYSTEM)]
+```
+
+All three channels call the same `openTicket()` in `ticket.service.js`, so a ticket gets identical classification, priority, SLA and assignment wherever it came from. `/inbound/*` is authenticated with a shared secret (`X-Inbound-Secret`, compared in constant time) instead of a user JWT.
 
 ## Frontend structure
 

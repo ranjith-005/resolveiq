@@ -73,6 +73,9 @@ export async function byCategory(req, res) {
 export async function byPriority(req, res) {
   sendSuccess(res, 200, await analytics.getTicketsByPriority(req.user, range(req)));
 }
+export async function byChannel(req, res) {
+  sendSuccess(res, 200, await analytics.getTicketsByChannel(req.user, range(req)));
+}
 export async function agentPerformance(req, res) {
   sendSuccess(res, 200, await analytics.getAgentPerformance(req.user, range(req)));
 }

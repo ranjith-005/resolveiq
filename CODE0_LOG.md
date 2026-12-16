@@ -136,3 +136,25 @@ Record of how Code0 was used while building ResolveIQ. Every entry records a rea
 - Problem found: `npm install` of Jest failed because `@babel/core` 7.29.20 depends on an unpublished `@babel/helpers` version; fixed with an `overrides` pin to `@babel/core` 7.29.19 in `server/package.json`.
 - Problem found (Phase 7 walkthrough): `node --watch` restarted the dev API whenever antivirus touched files in `node_modules`, killing in-flight requests (a ticket submit hung). Fixed by watching only `src/` (`node --watch-path=src`).
 - Phase 6/7: `docs/ARCHITECTURE.md` (diagrams), screenshots in `docs/screenshots/` taken from the running app on seeded demo data, secrets scan of every file to be committed (no `.env`, connection string, password or JWT secret found), and a final run of every check: verify scripts 48/44/116/85/92, server Jest 42/42, client lint clean, client tests 36/36, client build OK.
+
+---
+
+## Work done without Code0 (Claude Code): multichannel intake, orders in tickets, proactive outreach
+**Date:** 2026-12-16
+**Why:** After comparing ResolveIQ with an article on e-commerce support challenges (ever-help.com), two gaps were chosen to close: support quality across channels (only the web form could create tickets) and order tracking inside support (agents couldn't see the order). The article's third suggestion for order tracking, proactive outreach, was added too. Built with Claude Code, not Code0; nothing here is claimed as Code0 output.
+
+**What was built:**
+- `channel` on tickets (`WEB`, `EMAIL`, `SYSTEM`). Every channel goes through one shared `openTicket()` in `ticket.service.js`, so classification, priority, SLA, activity log and auto-assignment are identical whatever the source.
+- Email-to-ticket: `POST /api/v1/inbound/email` (`{ from, subject, text }`, shared-secret header `X-Inbound-Secret`). Only active customers are accepted; `[TKT-1234]` in the subject threads the email onto that customer's ticket as a reply; quoted history is stripped; an `ORD-1234` of that customer is linked.
+- `Order` model, demo orders in the seed, `GET /api/v1/orders`, optional `orderId` on ticket creation (must be the customer's own), and the order (payment status/reference, courier, tracking timeline) on the ticket page.
+- Proactive outreach: `POST /api/v1/inbound/order-events`. When an order moves into DELAYED, DELIVERY_FAILED or payment FAILED, a `SYSTEM` ticket is opened for the customer (rules in `OUTREACH_RULES`, `intelligence/rules.js`), one per order problem.
+- Channel filter and badges in the UI, "Tickets by channel" chart, `npm run simulate:email` / `simulate:order` scripts, docs (README, API.md, ARCHITECTURE.md), `INBOUND_SECRET` in `.env.example` and `render.yaml`.
+
+**How it was verified:**
+- New Jest file `channels.test.js`: 19 tests. Full server suite: 6 suites, 61/61 passed. `verify:models` 48/0, `verify:auth` 44/0, `verify:tickets` 116/0, `verify:intelligence` 85/0, `verify:phase5` 92/0.
+- Client: lint clean, 43/43 tests (7 new), build OK.
+- Live run against the reseeded dev database: email → TKT created with ORD-5003 linked; `[TKT-1001]` reply → comment on TKT-1001; unknown sender → rejected; ORD-5005 DELIVERY_FAILED and ORD-5006 payment FAILED → proactive tickets (payment one auto-assigned to the payments agent; delivery one flagged because the only delivery agent is OFFLINE); DELAYED on ORD-5003 → skipped because it already had an open ticket. Checked in the browser as admin and customer, including the order picker.
+
+**Problems found and fixed:**
+- Live check showed "Upi" as the payment method label, "Rs 1299" in the outreach text and "order ORD-5006 is FAILED" in the activity line; fixed to "UPI", "₹1,299.00" and "payment FAILED on order ORD-5006".
+- Correction: real email providers (SendGrid, Mailgun, Postmark) each post their own payload format, not `{ from, subject, text }`; the docs now say an adapter is needed in front. The endpoint is not connected to a real provider in this repository.

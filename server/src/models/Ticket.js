@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { CATEGORIES, PRIORITIES, STATUSES, values } from "../utils/constants.js";
+import { CATEGORIES, PRIORITIES, STATUSES, CHANNELS, values } from "../utils/constants.js";
 import { getNextSequence } from "./Counter.js";
 
 const TICKET_SEQUENCE = "ticket";
@@ -63,6 +63,10 @@ const ticketSchema = new mongoose.Schema(
     resolvedAt: { type: Date, default: null },
     // Set when the system could not find an eligible agent (SPEC 9.3).
     needsAttention: { type: Boolean, default: false },
+    // Where the ticket came from (web form, inbound email, or opened by the system).
+    channel: { type: String, enum: values(CHANNELS), default: CHANNELS.WEB },
+    // The customer's order this ticket is about, if any. Always one of the customer's own orders.
+    orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", default: null },
   },
   { timestamps: true }
 );
@@ -71,6 +75,7 @@ ticketSchema.index({ customerId: 1, createdAt: -1 });
 ticketSchema.index({ assignedAgentId: 1, status: 1 });
 ticketSchema.index({ status: 1, priority: 1 });
 ticketSchema.index({ firstResponseDeadline: 1 });
+ticketSchema.index({ orderId: 1, status: 1 });
 ticketSchema.index({ title: "text", description: "text" });
 
 // Runs before validation so the required ticketId is present when validators run.

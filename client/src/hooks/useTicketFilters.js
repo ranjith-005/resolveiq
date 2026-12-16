@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 
-const KEYS = ['status', 'category', 'priority', 'q', 'sort', 'page', 'view']
+const KEYS = ['status', 'category', 'priority', 'channel', 'q', 'sort', 'page', 'view']
 
 // Ticket list filters live in the URL, so they survive reloads and can be linked to.
 export function useTicketFilters() {

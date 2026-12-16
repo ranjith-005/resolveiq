@@ -30,6 +30,16 @@ if (jwtSecretLength < MIN_JWT_SECRET_LENGTH) {
   process.exit(1);
 }
 
+// Optional. Shared secret that email providers and the order system send in the
+// X-Inbound-Secret header to POST /api/v1/inbound/*. Unset = those endpoints answer 503.
+const inboundSecret = process.env.INBOUND_SECRET?.trim() || null;
+if (inboundSecret && inboundSecret.length < MIN_JWT_SECRET_LENGTH) {
+  console.error(
+    `INBOUND_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters (it has ${inboundSecret.length}), or be left unset.`
+  );
+  process.exit(1);
+}
+
 const port = Number(process.env.PORT);
 if (!Number.isInteger(port) || port <= 0) {
   console.error(`Invalid PORT "${process.env.PORT}": it must be a positive whole number.`);
@@ -43,4 +53,5 @@ export const env = Object.freeze({
   clientUrl: process.env.CLIENT_URL,
   nodeEnv: process.env.NODE_ENV,
   isProduction: process.env.NODE_ENV === "production",
+  inboundSecret,
 });

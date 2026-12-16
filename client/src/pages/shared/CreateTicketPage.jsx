@@ -9,7 +9,7 @@ import { TextInput, TextArea, SelectInput, FormError } from '../../components/Fo
 import Button from '../../components/Button'
 import { PriorityBadge, Tag } from '../../components/Badges'
 import { CATEGORIES, PRIORITIES, TICKET_BASE } from '../../utils/constants'
-import { labelize } from '../../utils/format'
+import { formatAmount, labelize } from '../../utils/format'
 import { fieldErrorsOf } from '../../utils/errors'
 
 const PREVIEW_DELAY_MS = 600
@@ -69,6 +69,35 @@ function CustomerPicker({ value, onChange, error }) {
   )
 }
 
+// Optional: which of the customer's orders this is about. Customers see their own orders; an
+// admin sees the selected customer's orders.
+function OrderPicker({ customerId, isAdmin, value, onChange, error }) {
+  const enabled = !isAdmin || Boolean(customerId)
+  const orders = useApi(
+    () => (enabled ? api.get('/orders', { params: isAdmin ? { customerId } : {} }) : Promise.resolve([])),
+    [enabled, isAdmin, customerId],
+  )
+  const items = orders.data ?? []
+  let placeholder = 'Not about a specific order'
+  if (!enabled) placeholder = 'Select a customer first'
+  else if (orders.loading) placeholder = 'Loading orders…'
+  return (
+    <SelectInput
+      label="Related order"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      disabled={!enabled}
+      error={error ?? (orders.error ? orders.error.message : undefined)}
+      placeholder={placeholder}
+      options={items.map((o) => ({
+        value: o._id,
+        label: `${o.orderNumber} · ${o.items?.[0]?.name ?? 'Order'}${o.items?.length > 1 ? ` +${o.items.length - 1}` : ''} · ${formatAmount(o.totalAmount, o.currency)}`,
+      }))}
+      hint="Optional. Lets the agent see payment and delivery details straight away."
+    />
+  )
+}
+
 function PreviewPanel({ preview, category, onUse, isAdmin }) {
   if (preview.loading && !preview.data) {
     return <p className="text-sm text-slate-500">Analysing your description…</p>
@@ -113,7 +142,7 @@ export default function CreateTicketPage() {
   const { user } = useAuth()
   const isAdmin = user.role === 'ADMIN'
   const navigate = useNavigate()
-  const [form, setForm] = useState({ title: '', description: '', category: '', priority: '', customerId: '' })
+  const [form, setForm] = useState({ title: '', description: '', category: '', priority: '', customerId: '', orderId: '' })
   const [error, setError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const preview = useClassificationPreview(form.title, form.description)
@@ -126,6 +155,7 @@ export default function CreateTicketPage() {
     setError(null)
     const body = { title: form.title.trim(), description: form.description.trim() }
     if (form.category) body.category = form.category
+    if (form.orderId) body.orderId = form.orderId
     if (isAdmin) {
       body.customerId = form.customerId
       if (form.priority) body.priority = form.priority
@@ -152,8 +182,8 @@ export default function CreateTicketPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-            <FormError error={error} shownFields={['title', 'description', 'category', 'priority', 'customerId']} />
-            {isAdmin ? <CustomerPicker value={form.customerId} onChange={(customerId) => setForm({ ...form, customerId })} error={fieldErrors.customerId} /> : null}
+            <FormError error={error} shownFields={['title', 'description', 'category', 'priority', 'customerId', 'orderId']} />
+            {isAdmin ? <CustomerPicker value={form.customerId} onChange={(customerId) => setForm({ ...form, customerId, orderId: '' })} error={fieldErrors.customerId} /> : null}
             <TextInput label="Title" required maxLength={150} value={form.title} onChange={set('title')} error={fieldErrors.title} hint={`${form.title.length}/150`} placeholder="Short summary of the issue" />
             <TextArea
               label="Description"
@@ -164,6 +194,13 @@ export default function CreateTicketPage() {
               onChange={set('description')}
               error={fieldErrors.description}
               hint={`${form.description.length}/5000 · Include order numbers, error messages and what you already tried.`}
+            />
+            <OrderPicker
+              customerId={form.customerId}
+              isAdmin={isAdmin}
+              value={form.orderId}
+              onChange={(orderId) => setForm({ ...form, orderId })}
+              error={fieldErrors.orderId}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectInput

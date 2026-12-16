@@ -1,5 +1,5 @@
 import { body, param, query } from "express-validator";
-import { STATUSES, CATEGORIES, PRIORITIES, values } from "../utils/constants.js";
+import { STATUSES, CATEGORIES, PRIORITIES, CHANNELS, values } from "../utils/constants.js";
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 const TICKET_CODE = /^TKT-\d+$/i;
@@ -34,6 +34,10 @@ export const createTicketRules = [
     .optional()
     .isString().withMessage("customerId must be a valid id").bail()
     .isMongoId().withMessage("customerId must be a valid id"),
+  body("orderId")
+    .optional({ values: "falsy" })
+    .isString().withMessage("orderId must be a valid id").bail()
+    .isMongoId().withMessage("orderId must be a valid id"),
 ];
 
 export const classifyPreviewRules = [
@@ -67,6 +71,7 @@ export const listTicketsRules = [
   enumField(query("status"), "status", STATUSES),
   enumField(query("category"), "category", CATEGORIES),
   enumField(query("priority"), "priority", PRIORITIES),
+  enumField(query("channel"), "channel", CHANNELS),
   query("q")
     .optional()
     .isString().withMessage("q must be a string").bail()

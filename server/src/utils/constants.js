@@ -54,5 +54,38 @@ export const ACTIVITY_ACTIONS = Object.freeze({
   TICKET_REOPENED: "TICKET_REOPENED",
 });
 
+// Where a ticket came from: the web form, an inbound email, or opened by the system itself
+// (proactive outreach on an order problem).
+export const CHANNELS = Object.freeze({
+  WEB: "WEB",
+  EMAIL: "EMAIL",
+  SYSTEM: "SYSTEM",
+});
+
+export const PAYMENT_METHODS = Object.freeze({
+  UPI: "UPI",
+  CARD: "CARD",
+  NET_BANKING: "NET_BANKING",
+  WALLET: "WALLET",
+  COD: "COD",
+});
+
+export const PAYMENT_STATUSES = Object.freeze({
+  PENDING: "PENDING",
+  PAID: "PAID",
+  FAILED: "FAILED",
+  REFUNDED: "REFUNDED",
+});
+
+export const DELIVERY_STATUSES = Object.freeze({
+  PROCESSING: "PROCESSING",
+  SHIPPED: "SHIPPED",
+  OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
+  DELIVERED: "DELIVERED",
+  DELAYED: "DELAYED",
+  DELIVERY_FAILED: "DELIVERY_FAILED",
+  CANCELLED: "CANCELLED",
+});
+
 // Turns one of the objects above into an array for a Mongoose `enum`.
 export const values = (obj) => Object.values(obj);

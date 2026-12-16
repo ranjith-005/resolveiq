@@ -4,7 +4,7 @@ import api from '../../services/api'
 import { useAuth } from '../../hooks/useAuth'
 import { useApi } from '../../hooks/useApi'
 import { Card } from '../../components/Card'
-import { PriorityBadge, StatusBadge, Tag } from '../../components/Badges'
+import { ChannelBadge, PriorityBadge, StatusBadge, Tag } from '../../components/Badges'
 import { LoadingState, ErrorState } from '../../components/States'
 import Button from '../../components/Button'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -16,6 +16,7 @@ import ActivityTimeline from '../../components/ticket/ActivityTimeline'
 import StatusActions from '../../components/ticket/StatusActions'
 import StaffControls from '../../components/ticket/StaffControls'
 import AssignmentPanel from '../../components/ticket/AssignmentPanel'
+import OrderPanel from '../../components/ticket/OrderPanel'
 import { TICKET_BASE } from '../../utils/constants'
 import { formatDateTime, labelize } from '../../utils/format'
 import { fieldErrorsOf } from '../../utils/errors'
@@ -167,6 +168,7 @@ export default function TicketDetailsPage() {
             <StatusBadge status={ticket.status} />
             <PriorityBadge priority={ticket.priority} />
             <Tag>{labelize(ticket.category)}</Tag>
+            <ChannelBadge channel={ticket.channel} />
             {isStaff && ticket.needsAttention ? <Tag tone="amber">Needs attention</Tag> : null}
             {ticket.sla?.isFirstResponseOverdue || ticket.sla?.isResolutionOverdue ? <Tag tone="red">SLA overdue</Tag> : null}
           </div>
@@ -226,6 +228,7 @@ export default function TicketDetailsPage() {
               </div>
             </dl>
           </Card>
+          <OrderPanel order={ticket.orderId} />
           <SlaPanel ticket={ticket} />
           {isStaff ? <StaffControls ticket={ticket} onChanged={refresh} /> : null}
           {isAdmin ? <AssignmentPanel ticket={ticket} agents={agents.data ?? []} onChanged={refresh} /> : null}

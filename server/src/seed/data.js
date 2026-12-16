@@ -7,6 +7,9 @@ import {
   AVAILABILITY,
   VISIBILITY,
   ACTIVITY_ACTIONS,
+  PAYMENT_METHODS,
+  PAYMENT_STATUSES,
+  DELIVERY_STATUSES,
 } from "../utils/constants.js";
 
 const { CUSTOMER, AGENT, ADMIN } = ROLES;
@@ -70,6 +73,104 @@ export const slaConfigurations = [
   { priority: LOW, firstResponseMinutes: 1440, resolutionMinutes: 10080 },
 ];
 
+// Demo orders (what the store's order system would hold). Times are in DAYS before the seed
+// runs. Tickets below link to an order with `order: "ORD-xxxx"`.
+// ORD-5003, ORD-5005 and ORD-5006 have no ticket on purpose: they are the ones to push order
+// events at to see proactive outreach (see README, "Proactive outreach").
+const D = DELIVERY_STATUSES;
+export const orders = [
+  {
+    orderNumber: "ORD-5001",
+    customer: "customer1",
+    createdDaysAgo: 0.2,
+    items: [{ name: "Wireless headphones", quantity: 1, price: 2499 }],
+    paymentMethod: PAYMENT_METHODS.CARD,
+    paymentStatus: PAYMENT_STATUSES.FAILED,
+    paymentReference: "CARD-TXN-88213407",
+    deliveryStatus: D.PROCESSING,
+    events: [],
+  },
+  {
+    orderNumber: "ORD-5002",
+    customer: "customer1",
+    createdDaysAgo: 20,
+    items: [{ name: "Winter jacket", quantity: 1, price: 3999 }],
+    paymentMethod: PAYMENT_METHODS.UPI,
+    paymentStatus: PAYMENT_STATUSES.PAID,
+    paymentReference: "UPI-430918276615",
+    deliveryStatus: D.DELIVERED,
+    courier: "BlueDart",
+    trackingNumber: "BD7781230045",
+    expectedDeliveryDaysAgo: 16,
+    events: [
+      { status: D.SHIPPED, daysAgo: 18, location: "Bengaluru hub" },
+      { status: D.OUT_FOR_DELIVERY, daysAgo: 16, location: "Kochi" },
+      { status: D.DELIVERED, daysAgo: 16, location: "Kochi" },
+    ],
+  },
+  {
+    orderNumber: "ORD-5003",
+    customer: "customer1",
+    createdDaysAgo: 4,
+    items: [
+      { name: "Running shoes", quantity: 1, price: 2899 },
+      { name: "Sports socks (3 pairs)", quantity: 1, price: 399 },
+    ],
+    paymentMethod: PAYMENT_METHODS.UPI,
+    paymentStatus: PAYMENT_STATUSES.PAID,
+    paymentReference: "UPI-430977120934",
+    deliveryStatus: D.SHIPPED,
+    courier: "Delhivery",
+    trackingNumber: "DLV55120987",
+    expectedDeliveryDaysAgo: 0,
+    events: [{ status: D.SHIPPED, daysAgo: 3, location: "Mumbai hub" }],
+  },
+  {
+    orderNumber: "ORD-5004",
+    customer: "customer2",
+    createdDaysAgo: 11,
+    items: [{ name: "Smart watch", quantity: 1, price: 5499 }],
+    paymentMethod: PAYMENT_METHODS.NET_BANKING,
+    paymentStatus: PAYMENT_STATUSES.PAID,
+    paymentReference: "NB-2026120411893",
+    deliveryStatus: D.DELAYED,
+    courier: "Ekart",
+    trackingNumber: "EK90012384",
+    expectedDeliveryDaysAgo: 6,
+    events: [
+      { status: D.SHIPPED, daysAgo: 10, location: "Delhi hub" },
+      { status: D.DELAYED, daysAgo: 5, location: "Hyderabad hub", note: "Held at sorting centre" },
+    ],
+  },
+  {
+    orderNumber: "ORD-5005",
+    customer: "customer2",
+    createdDaysAgo: 3,
+    items: [{ name: "Bluetooth speaker", quantity: 1, price: 1799 }],
+    paymentMethod: PAYMENT_METHODS.COD,
+    paymentStatus: PAYMENT_STATUSES.PENDING,
+    deliveryStatus: D.OUT_FOR_DELIVERY,
+    courier: "Delhivery",
+    trackingNumber: "DLV55124410",
+    expectedDeliveryDaysAgo: 0,
+    events: [
+      { status: D.SHIPPED, daysAgo: 2, location: "Chennai hub" },
+      { status: D.OUT_FOR_DELIVERY, daysAgo: 0.1, location: "Chennai" },
+    ],
+  },
+  {
+    orderNumber: "ORD-5006",
+    customer: "customer1",
+    createdDaysAgo: 0.05,
+    items: [{ name: "Laptop backpack", quantity: 1, price: 1299 }],
+    paymentMethod: PAYMENT_METHODS.UPI,
+    paymentStatus: PAYMENT_STATUSES.PENDING,
+    paymentReference: "UPI-431002558170",
+    deliveryStatus: D.PROCESSING,
+    events: [],
+  },
+];
+
 // Times are in minutes: `createdMinutesAgo` is relative to when the seed runs,
 // every other time (`at`, `firstResponseAfter`, `resolvedAfter`) is minutes after creation.
 // `events` become ActivityLog entries; `by: null` means the system did it.
@@ -86,6 +187,7 @@ export const tickets = [
     suggestedPriority: HIGH,
     status: IN_PROGRESS,
     customer: "customer1",
+    order: "ORD-5001",
     agent: "agentPay",
     createdMinutesAgo: 180,
     firstResponseAfter: 30,
@@ -136,6 +238,7 @@ export const tickets = [
     suggestedPriority: MEDIUM,
     status: OPEN,
     customer: "customer2",
+    order: "ORD-5004",
     agent: null,
     needsAttention: true,
     createdMinutesAgo: 60,
@@ -152,6 +255,7 @@ export const tickets = [
     suggestedPriority: HIGH,
     status: WAITING_FOR_CUSTOMER,
     customer: "customer1",
+    order: "ORD-5002",
     agent: "agentPay",
     createdMinutesAgo: 2880,
     firstResponseAfter: 120,

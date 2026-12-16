@@ -14,7 +14,9 @@
     "verify:tickets": "node scripts/verify-tickets.mjs",
     "verify:intelligence": "node scripts/verify-intelligence.mjs",
     "verify:phase5": "node scripts/verify-phase5.mjs",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "simulate:email": "node scripts/simulate-email.mjs",
+    "simulate:order": "node scripts/simulate-order-event.mjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
