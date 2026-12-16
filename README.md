@@ -68,7 +68,38 @@ More in [`docs/screenshots/`](docs/screenshots/).
 - **Frontend:** React 19, Vite, Tailwind CSS 4, React Router, axios, Recharts
 - **Database:** MongoDB Atlas
 - **Testing:** Jest + Supertest (API), Vitest + React Testing Library (UI), standalone verify scripts
-- **Deployment:** Vercel (frontend), Render (backend), MongoDB Atlas
+- **Deployment:** configured for Vercel (frontend, `client/vercel.json`) and Render (API, `render.yaml`) with MongoDB Atlas; not hosted at the moment, see [Deployment](#deployment)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources["Where tickets come from"]
+    UI["React SPA<br/>customer · agent · admin"]
+    MAIL["Email provider<br/>(via adapter)"]
+    OMS["Order system / courier"]
+  end
+  subgraph API["Express 5 API  /api/v1"]
+    MW["auth (JWT) · role gate ·<br/>validation · rate limits"]
+    SVC["services<br/>tickets · SLA · assignment ·<br/>comments · analytics · orders"]
+    INT["intelligence/rules.js<br/>classification · priority · outreach rules"]
+  end
+  DB[("MongoDB<br/>users · tickets · comments ·<br/>activity logs · orders · SLA config")]
+  UI -- "JSON + Bearer JWT" --> MW
+  MAIL -- "POST /inbound/email<br/>X-Inbound-Secret" --> MW
+  OMS -- "POST /inbound/order-events<br/>X-Inbound-Secret" --> MW
+  MW --> SVC
+  SVC --> INT
+  SVC -- Mongoose --> DB
+```
+
+- **Three tiers.** The React single-page app talks only to the REST API; the API is the only part that touches MongoDB. The API is stateless (signed JWT), so any instance can serve any request.
+- **Layered backend.** `routes` (URL + role gate) → `validators` (only validated fields pass) → `controllers` (thin HTTP layer) → `services` (all business rules and access scoping) → `models` (Mongoose schemas and indexes). One error handler gives every error the same JSON shape.
+- **One ticket pipeline.** The web form, inbound email and proactive outreach all call the same `openTicket()` service: classify → prioritise → set SLA deadlines → log → auto-assign. A ticket is treated the same wherever it came from.
+- **Rules as data.** Classification weights, priority rules and outreach triggers live in one file, `server/src/intelligence/rules.js`, behind a classifier interface that an ML/LLM model could replace.
+- **Single sources of truth.** Ticket status changes go through one transition table (`ticketStatus.service.js`); who can see which ticket is decided in one place (`ticketAccess.service.js`); SLA breach is computed when read, never stored.
+
+More diagrams (backend layers, ticket creation sequence, lifecycle, data model, channel flow) are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Repository layout
 
@@ -79,15 +110,15 @@ resolveiq/
 │   ├── src/
 │   │   ├── config/        env validation, database connection
 │   │   ├── controllers/   HTTP layer (thin)
-│   │   ├── intelligence/  classification & priority rules (data, not code)
+│   │   ├── intelligence/  classification, priority & proactive-outreach rules (data, not code)
 │   │   ├── middleware/    auth, roles, validation, rate limits, errors
-│   │   ├── models/        User, Ticket, Comment, ActivityLog, SLAConfiguration, Counter
-│   │   ├── routes/        /api/v1 routers
-│   │   ├── services/      business logic (tickets, SLA, assignment, analytics, ...)
+│   │   ├── models/        User, Ticket, Order, Comment, ActivityLog, SLAConfiguration, Counter
+│   │   ├── routes/        /api/v1 routers (incl. /orders and /inbound)
+│   │   ├── services/      business logic (tickets, SLA, assignment, analytics, inbound email, orders, outreach, ...)
 │   │   ├── seed/          demo data
 │   │   ├── tests/         Jest + Supertest suites
 │   │   └── validators/    express-validator rules
-│   └── scripts/       verify-*.mjs end-to-end checks
+│   └── scripts/       verify-*.mjs end-to-end checks, simulate-email / simulate-order-event demo scripts
 ├── docs/
 │   ├── SPEC.md        the assessment specification
 │   ├── API.md         API reference
