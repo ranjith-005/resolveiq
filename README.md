@@ -224,11 +224,18 @@ The seed leaves ORD-5003, ORD-5005 and ORD-5006 without tickets for this. (If yo
 
 ## Deployment
 
+The project is set up for Vercel + Render + Atlas but is not hosted at the moment. To deploy it:
+
 1. **MongoDB Atlas:** Network Access → allow `0.0.0.0/0` (Render has no fixed IP on the free plan). Use a separate database name for production, for example `.../resolveiq_prod?retryWrites=true&w=majority`. Never point production at the database `npm run seed` resets.
-2. **Render (API):** New → Blueprint → this repository (uses `render.yaml`). Enter `MONGODB_URI`, a new `JWT_SECRET` (`node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`) and `CLIENT_URL` (the Vercel URL, no trailing slash). `NODE_ENV` must be exactly `production`. To create demo data in production, run `npm run seed` once from the Render shell.
-3. **Vercel (frontend):** import the repository, Root Directory `client`, framework Vite, env `VITE_API_URL` = the Render URL. `client/vercel.json` rewrites all routes to `index.html` for client-side routing.
-4. Update `CLIENT_URL` on Render if the Vercel URL changes, then redeploy.
-5. Optional, for email intake and order events: set `INBOUND_SECRET` on Render, and point your email provider's inbound webhook and your order system at `https://<render-url>/api/v1/inbound/email` and `/api/v1/inbound/order-events` with header `X-Inbound-Secret`. Providers post their own payload format and usually can't add a custom header, so in practice a small relay maps the provider's fields to `{ from, subject, text }` and adds the header (verifying the provider's webhook signature).
+2. **Render (API):** New → Blueprint → this repository (uses `render.yaml`). Enter `MONGODB_URI`, a new `JWT_SECRET` (`node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`) and `CLIENT_URL` (the Vercel URL, no trailing slash). `NODE_ENV` must be exactly `production`.
+3. **Demo data (optional):** the seed script refuses to run with `NODE_ENV=production`, so it can never wipe a live database by accident (and Render's free plan has no shell). Run it from your own machine instead, pointing only `MONGODB_URI` at the production database; the rest comes from your local `server/.env`, which has `NODE_ENV=development`. This **replaces everything** in that database with the demo data:
+   ```powershell
+   cd server
+   $env:MONGODB_URI = "<production connection string>"; npm run seed; Remove-Item Env:MONGODB_URI
+   ```
+4. **Vercel (frontend):** import the repository, Root Directory `client`, framework Vite, env `VITE_API_URL` = the Render URL (no `/api/v1`, no trailing slash). Vite builds this value into the app, so **redeploy after setting or changing it**. `client/vercel.json` rewrites all routes to `index.html` for client-side routing.
+5. Update `CLIENT_URL` on Render if the Vercel URL changes, then redeploy.
+6. Optional, for email intake and order events: set `INBOUND_SECRET` on Render, and point your email provider's inbound webhook and your order system at `https://<render-url>/api/v1/inbound/email` and `/api/v1/inbound/order-events` with header `X-Inbound-Secret`. Providers post their own payload format and usually can't add a custom header, so in practice a small relay maps the provider's fields to `{ from, subject, text }` and adds the header (verifying the provider's webhook signature).
 
 The free Render plan sleeps after inactivity; the first request can take about a minute.
 
