@@ -1,4 +1,5 @@
 import { labelize } from '../utils/format'
+import { CHANNEL_LABELS } from '../utils/constants'
 
 const BASE = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset'
 
@@ -53,6 +54,29 @@ export function StatusBadge({ status }) {
 export function AvailabilityBadge({ availability }) {
   if (!availability) return null
   return <span className={`${BASE} ${AVAILABILITY_STYLES[availability] ?? AVAILABILITY_STYLES.OFFLINE}`}>{labelize(availability)}</span>
+}
+
+const CHANNEL_STYLES = {
+  WEB: 'bg-slate-100 text-slate-700 ring-slate-200',
+  EMAIL: 'bg-cyan-50 text-cyan-800 ring-cyan-200',
+  SYSTEM: 'bg-fuchsia-50 text-fuchsia-800 ring-fuchsia-200',
+}
+
+const CHANNEL_TITLES = {
+  WEB: 'Created from the web form',
+  EMAIL: 'Created from an email',
+  SYSTEM: 'Opened automatically by ResolveIQ when an order problem was detected',
+}
+
+// Where the ticket came from. `quiet` hides the common WEB case (used in dense lists).
+export function ChannelBadge({ channel, quiet = false }) {
+  const value = channel || 'WEB'
+  if (quiet && value === 'WEB') return null
+  return (
+    <span className={`${BASE} ${CHANNEL_STYLES[value] ?? CHANNEL_STYLES.WEB}`} title={CHANNEL_TITLES[value]}>
+      {CHANNEL_LABELS[value] ?? labelize(value)}
+    </span>
+  )
 }
 
 export function Tag({ children, tone = 'slate', title }) {

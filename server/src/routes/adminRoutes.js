@@ -48,5 +48,6 @@ analyticsRouter.use(authenticate, requireRole(AGENT, ADMIN), analyticsRangeRules
 analyticsRouter.get("/overview", admin.overview);
 analyticsRouter.get("/tickets-by-category", admin.byCategory);
 analyticsRouter.get("/tickets-by-priority", admin.byPriority);
+analyticsRouter.get("/tickets-by-channel", admin.byChannel);
 analyticsRouter.get("/agent-performance", admin.agentPerformance);
 analyticsRouter.get("/sla-performance", admin.slaPerformance);

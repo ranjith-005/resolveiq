@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { Ticket, User } from "../models/index.js";
-import { ROLES, STATUSES, CATEGORIES, PRIORITIES, values } from "../utils/constants.js";
+import { ROLES, STATUSES, CATEGORIES, PRIORITIES, CHANNELS, values } from "../utils/constants.js";
 import { ACTIVE_STATUSES } from "./assignment.service.js";
 
 // ============================================================================================
@@ -140,10 +140,12 @@ export async function getOverview(user, range = {}, now = new Date(), extraMatch
 
 // ---------- Counts by category / priority (every value present, zeros included) ----------
 
-async function countBy(field, allValues, user, range) {
+// `fallback`: value counted for documents without the field (tickets created before channels
+// existed were all web tickets).
+async function countBy(field, allValues, user, range, fallback = null) {
   const rows = await Ticket.aggregate([
     { $match: buildMatch(user, range) },
-    { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+    { $group: { _id: { $ifNull: [`$${field}`, fallback] }, count: { $sum: 1 } } },
   ]);
   const counts = new Map(rows.map((r) => [r._id, r.count]));
   return allValues.map((value) => ({ [field]: value, count: counts.get(value) ?? 0 }));
@@ -151,6 +153,7 @@ async function countBy(field, allValues, user, range) {
 
 export const getTicketsByCategory = (user, range) => countBy("category", values(CATEGORIES), user, range);
 export const getTicketsByPriority = (user, range) => countBy("priority", values(PRIORITIES), user, range);
+export const getTicketsByChannel = (user, range) => countBy("channel", values(CHANNELS), user, range, CHANNELS.WEB);
 
 // ---------- SLA performance ----------
 

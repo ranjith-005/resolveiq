@@ -68,3 +68,13 @@ export function idOf(ref) {
   if (!ref) return null
   return typeof ref === 'object' ? String(ref._id ?? '') : String(ref)
 }
+
+// Money in the order's currency, Indian grouping (e.g. ₹2,499.00).
+export function formatAmount(amount, currency = 'INR') {
+  if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return '—'
+  try {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount)
+  } catch {
+    return `${currency} ${amount}`
+  }
+}

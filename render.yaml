@@ -20,3 +20,5 @@ services:
         sync: false
       - key: CLIENT_URL
         sync: false # the Vercel URL, e.g. https://resolveiq.vercel.app (no trailing slash)
+      - key: INBOUND_SECRET
+        sync: false # optional: shared secret for /api/v1/inbound/* (email provider, order system)

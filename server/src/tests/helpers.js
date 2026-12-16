@@ -2,11 +2,11 @@ import mongoose from "mongoose";
 import request from "supertest";
 import { env } from "../config/env.js";
 import app from "../app.js";
-import { User, Counter, Ticket, Comment, ActivityLog, SLAConfiguration } from "../models/index.js";
+import { User, Counter, Ticket, Comment, ActivityLog, SLAConfiguration, Order } from "../models/index.js";
 import { signToken } from "../services/authService.js";
 import { ROLES, AVAILABILITY } from "../utils/constants.js";
 
-const MODELS = [User, Counter, Ticket, Comment, ActivityLog, SLAConfiguration];
+const MODELS = [User, Counter, Ticket, Comment, ActivityLog, SLAConfiguration, Order];
 // Every test file connects to the throwaway database "resolveiq_test" on the configured cluster,
 // starts from an empty database and drops it at the end. Jest runs files one at a time
 // (--runInBand), so files never share data.
@@ -52,3 +52,22 @@ export function createAgent(overrides = {}) {
 }
 
 export const MIN = 60 * 1000;
+
+// Matches INBOUND_SECRET set in setupEnv.js.
+export const inboundHeaders = () => ({ "X-Inbound-Secret": process.env.INBOUND_SECRET });
+
+let orderSeq = 9000;
+export function createOrder(customer, overrides = {}) {
+  orderSeq += 1;
+  return Order.create({
+    orderNumber: `ORD-${orderSeq}`,
+    customerId: customer._id,
+    items: [{ name: "Test item", quantity: 1, price: 999 }],
+    totalAmount: 999,
+    paymentMethod: "UPI",
+    paymentStatus: "PAID",
+    paymentReference: "UPI-TEST-1",
+    deliveryStatus: "SHIPPED",
+    ...overrides,
+  });
+}

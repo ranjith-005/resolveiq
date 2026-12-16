@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMinutes, labelize } from './format'
+import { formatAmount, formatMinutes, labelize } from './format'
 
 describe('formatMinutes', () => {
   it.each([
@@ -30,5 +30,14 @@ describe('labelize', () => {
   it('turns enum values into sentence case', () => {
     expect(labelize('WAITING_FOR_CUSTOMER')).toBe('Waiting for customer')
     expect(labelize('PAYMENT')).toBe('Payment')
+  })
+})
+
+describe('formatAmount', () => {
+  it('formats rupees with Indian grouping', () => {
+    expect(formatAmount(249999, 'INR')).toBe('₹2,49,999.00')
+  })
+  it('returns a dash for missing amounts', () => {
+    expect(formatAmount(undefined)).toBe('—')
   })
 })

@@ -14,7 +14,8 @@ function toCommentJSON(comment) {
   return json;
 }
 
-export async function addComment(user, id, { message, visibility = VISIBILITY.PUBLIC }) {
+// `channel` is set when the comment didn't come from the app (EMAIL: a customer's email reply).
+export async function addComment(user, id, { message, visibility = VISIBILITY.PUBLIC }, { channel } = {}) {
   const ticket = await findAccessibleTicket(id, user);
 
   if (user.role === ROLES.CUSTOMER && visibility !== VISIBILITY.PUBLIC) {
@@ -32,8 +33,8 @@ export async function addComment(user, id, { message, visibility = VISIBILITY.PU
     ticketId: ticket._id,
     performedBy: user._id,
     action: A.COMMENT_ADDED,
-    newValue: { commentId: comment._id, visibility },
-    description: `${isInternal ? "Internal note" : "Comment"} added by ${user.name}`,
+    newValue: { commentId: comment._id, visibility, ...(channel ? { channel } : {}) },
+    description: `${isInternal ? "Internal note" : "Comment"} added by ${user.name}${channel === "EMAIL" ? " by email" : ""}`,
   });
 
   if (!isInternal && STAFF.has(user.role)) {

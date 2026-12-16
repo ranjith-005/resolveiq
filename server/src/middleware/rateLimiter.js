@@ -41,3 +41,13 @@ function perUserLimiter({ limit, noun }) {
 // not use up the ticket-creation budget.
 export const ticketCreateLimiter = perUserLimiter({ limit: 20, noun: "tickets created" });
 export const classifyPreviewLimiter = perUserLimiter({ limit: 60, noun: "classification previews" });
+
+// Machine endpoints (/inbound/*), per calling IP. Generous: a provider may forward bursts of
+// email, but a leaked secret still can't flood the ticket queue.
+export const inboundLimiter = rateLimit({
+  windowMs: WINDOW_MS,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: jsonHandler("Too many inbound requests, please try again in 15 minutes"),
+});

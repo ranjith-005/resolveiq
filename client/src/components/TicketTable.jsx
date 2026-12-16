@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { PriorityBadge, StatusBadge, Tag } from './Badges'
+import { ChannelBadge, PriorityBadge, StatusBadge, Tag } from './Badges'
 import { describeDeadline, formatDateTime, idOf, labelize } from '../utils/format'
 
 function SlaCell({ ticket }) {
@@ -53,6 +53,7 @@ export default function TicketTable({ tickets, basePath, showAgent = false, agen
                   </Link>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                     <span>{labelize(t.category)}</span>
+                    <ChannelBadge channel={t.channel} quiet />
                     {showAttention && t.needsAttention ? <Tag tone="amber">Needs attention</Tag> : null}
                   </div>
                 </td>

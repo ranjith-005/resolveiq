@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import Icon from './Icon'
 import { SelectInput } from './FormFields'
-import { CATEGORIES, PRIORITIES, STATUSES, SORT_OPTIONS } from '../utils/constants'
+import { CATEGORIES, PRIORITIES, STATUSES, SORT_OPTIONS, CHANNELS, CHANNEL_LABELS } from '../utils/constants'
 import { labelize } from '../utils/format'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 
 const toOptions = (values) => values.map((v) => ({ value: v, label: labelize(v) }))
 
-// Search box + status/category/priority (and optional sort) selects. `filters` holds strings.
-export default function SearchFilterBar({ filters, onChange, showSort = false, searchPlaceholder = 'Search title and description' }) {
+// Search box + status/category/priority (and optional channel, sort) selects. `filters` holds strings.
+export default function SearchFilterBar({ filters, onChange, showSort = false, showChannel = false, searchPlaceholder = 'Search title and description' }) {
   const [q, setQ] = useState(filters.q ?? '')
   const debouncedQ = useDebouncedValue(q.trim(), 400)
 
@@ -25,7 +25,7 @@ export default function SearchFilterBar({ filters, onChange, showSort = false, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedQ])
 
-  const hasFilters = Boolean(filters.q || filters.status || filters.category || filters.priority)
+  const hasFilters = Boolean(filters.q || filters.status || filters.category || filters.priority || filters.channel)
 
   return (
     <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-end">
@@ -49,7 +49,7 @@ export default function SearchFilterBar({ filters, onChange, showSort = false, s
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:flex lg:flex-none">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:flex lg:flex-none">
         <SelectInput
           label="Status"
           value={filters.status ?? ''}
@@ -74,6 +74,16 @@ export default function SearchFilterBar({ filters, onChange, showSort = false, s
           options={toOptions(PRIORITIES)}
           className="lg:w-36"
         />
+        {showChannel ? (
+          <SelectInput
+            label="Channel"
+            value={filters.channel ?? ''}
+            onChange={(e) => onChange({ channel: e.target.value })}
+            placeholder="All channels"
+            options={CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABELS[c] }))}
+            className="lg:w-36"
+          />
+        ) : null}
         {showSort ? (
           <SelectInput
             label="Sort"
@@ -89,7 +99,7 @@ export default function SearchFilterBar({ filters, onChange, showSort = false, s
           type="button"
           onClick={() => {
             setQ('')
-            onChange({ q: '', status: '', category: '', priority: '' })
+            onChange({ q: '', status: '', category: '', priority: '', channel: '' })
           }}
           className="self-start rounded-md px-2 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 lg:self-end"
         >

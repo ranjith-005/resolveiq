@@ -1,10 +1,11 @@
-import { Ticket, Comment, ActivityLog, User } from "../models/index.js";
+import { Ticket, Comment, ActivityLog, User, Order } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import {
   ROLES,
   STATUSES,
   PRIORITIES,
   VISIBILITY,
+  CHANNELS,
   ACTIVITY_ACTIONS as A,
 } from "../utils/constants.js";
 import { calculateDeadlines, getSlaState, shouldRecalculateOnPriorityChange } from "./sla.service.js";
@@ -35,6 +36,7 @@ const EDITABLE_FIELDS = Object.freeze({
 });
 
 const PERSON_FIELDS = "name email";
+const ORDER_FIELDS = "-__v -customerId";
 
 // Internal triage data: staff only, never sent to customers.
 const STAFF_ONLY_FIELDS = ["suggestedCategory", "suggestedPriority", "needsAttention"];
@@ -55,6 +57,7 @@ function forbidden() {
 
 // ---------- Create ----------
 
+// POST /tickets (web form). Customers create for themselves; admins on behalf of a customer.
 export async function createTicket(user, data) {
   if (user.role !== CUSTOMER && user.role !== ADMIN) throw forbidden();
 
@@ -81,15 +84,62 @@ export async function createTicket(user, data) {
     customerId = customer._id;
   }
 
+  // The order must be the customer's own. Same 400 whether it doesn't exist or belongs to someone
+  // else, so order ids can't be probed.
+  let orderId = null;
+  if (data.orderId) {
+    const order = await Order.exists({ _id: data.orderId, customerId });
+    if (!order) {
+      throw new ApiError(400, "Validation failed", [
+        { field: "orderId", message: "orderId must be one of the customer's orders" },
+      ]);
+    }
+    orderId = order._id;
+  }
+
+  const ticket = await openTicket({
+    actor: user,
+    customerId,
+    title: data.title,
+    description: data.description,
+    category: data.category,
+    // Customers never set priority (and with it the SLA); their wish is only logged.
+    priority: user.role === ADMIN ? data.priority : undefined,
+    requestedPriority: user.role === CUSTOMER ? data.priority : undefined,
+    channel: CHANNELS.WEB,
+    orderId,
+    createdDescription:
+      user.role === ADMIN ? `Ticket created by ${user.name} on behalf of the customer` : "Ticket created",
+  });
+  return toTicketJSON(ticket, new Date(), user);
+}
+
+// Every way a ticket is opened goes through here: the web form, inbound email and proactive
+// outreach. One pipeline, so every channel gets the same classification, priority, SLA,
+// activity log and auto-assignment.
+//   actor        the customer or admin who raised it, or SYSTEM_ACTOR (proactive outreach)
+//   category     final category if the caller decided it, otherwise the classifier's suggestion
+//   priority     final priority if the caller decided it (admin, outreach rule), otherwise the
+//                rule-based recommendation
+// Returns the saved ticket document.
+export async function openTicket({
+  actor,
+  customerId,
+  title,
+  description,
+  category: chosenCategory,
+  priority: chosenPriority,
+  requestedPriority,
+  channel = CHANNELS.WEB,
+  orderId = null,
+  createdDescription = "Ticket created",
+}) {
   // Suggestions are always computed and stored; the final values are kept separately (SPEC 4.4).
-  //   category: what the request sent (customer or admin), otherwise the suggestion.
-  //   priority: the admin's value if sent; customers never set priority (and with it the SLA),
-  //             their preference is only recorded in the TICKET_CREATED log.
-  const classification = await classifyTicket({ title: data.title, description: data.description });
-  const categoryFromSuggestion = data.category === undefined;
-  const category = data.category ?? classification.category;
-  const priorityRec = recommendPriority({ description: `${data.title}\n${data.description}`, category });
-  const priority = user.role === ADMIN && data.priority ? data.priority : priorityRec.priority;
+  const classification = await classifyTicket({ title, description });
+  const categoryFromSuggestion = chosenCategory === undefined;
+  const category = chosenCategory ?? classification.category;
+  const priorityRec = recommendPriority({ description: `${title}\n${description}`, category });
+  const priority = chosenPriority ?? priorityRec.priority;
   // Reasons an admin should look at this ticket even if it gets auto-assigned.
   const attentionReasons = [];
   if (categoryFromSuggestion && classification.lowConfidence) {
@@ -97,7 +147,7 @@ export async function createTicket(user, data) {
   }
   // Customers can't pick priority, but their wording decides it; a customer ticket that reaches
   // CRITICAL from its text alone is confirmed by an admin (it keeps the CRITICAL SLA meanwhile).
-  if (user.role === CUSTOMER && priority === PRIORITIES.CRITICAL) {
+  if (actor.role === CUSTOMER && priority === PRIORITIES.CRITICAL) {
     attentionReasons.push("CRITICAL priority from ticket text, please confirm");
   }
   const needsAttention = attentionReasons.length > 0;
@@ -105,25 +155,28 @@ export async function createTicket(user, data) {
   const now = new Date();
   const deadlines = await calculateDeadlines(priority, now); // SLA from the FINAL priority
   let ticket = await Ticket.create({
-    title: data.title,
-    description: data.description,
+    title,
+    description,
     category,
     suggestedCategory: classification.category,
     priority,
     suggestedPriority: priorityRec.priority,
     customerId,
     needsAttention,
+    channel,
+    orderId,
     ...deadlines,
     createdAt: now,
   });
 
   await logActivity({
     ticketId: ticket._id,
-    performedBy: user._id,
+    performedBy: actor._id ?? null,
     action: A.TICKET_CREATED,
     newValue: {
       category,
       priority,
+      channel,
       // Staff-only detail; removed from customers' activity view.
       classification: {
         suggestedCategory: classification.category,
@@ -132,10 +185,10 @@ export async function createTicket(user, data) {
         matchedRules: classification.matchedRules.map((r) => r.id),
         suggestedPriority: priorityRec.priority,
         priorityReason: priorityRec.reason,
-        ...(user.role === CUSTOMER && data.priority ? { requestedPriority: data.priority } : {}),
+        ...(requestedPriority ? { requestedPriority } : {}),
       },
     },
-    description: user.role === ADMIN ? `Ticket created by ${user.name} on behalf of the customer` : "Ticket created",
+    description: createdDescription,
   });
 
   for (const reason of attentionReasons) {
@@ -152,8 +205,7 @@ export async function createTicket(user, data) {
     await flagNeedsAttention(ticket, SYSTEM_ACTOR, recommendation.reason);
   }
 
-  const fresh = await Ticket.findById(ticket._id);
-  return toTicketJSON(fresh, now, user);
+  return Ticket.findById(ticket._id);
 }
 
 // ---------- Classification preview (saves nothing) ----------
@@ -189,7 +241,7 @@ export async function listTickets(user, query) {
   const limit = Math.min(query.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
 
   const filter = { ...scopeFilter(user) };
-  for (const key of ["status", "category", "priority"]) {
+  for (const key of ["status", "category", "priority", "channel"]) {
     if (query[key]) filter[key] = query[key];
   }
   if (query.q) filter.$text = { $search: query.q };
@@ -229,6 +281,9 @@ export async function getTicket(user, id) {
   await ticket.populate([
     { path: "customerId", select: PERSON_FIELDS },
     { path: "assignedAgentId", select: PERSON_FIELDS },
+    // The linked order (always the ticket customer's own), so agents see payment and delivery
+    // details without asking the customer.
+    { path: "orderId", select: ORDER_FIELDS },
   ]);
   return { ...toTicketJSON(ticket, now, user), allowedStatuses };
 }

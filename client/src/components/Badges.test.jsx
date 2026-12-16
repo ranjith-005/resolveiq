@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { PriorityBadge, StatusBadge } from './Badges'
+import { ChannelBadge, PriorityBadge, StatusBadge } from './Badges'
 
 describe('PriorityBadge', () => {
   it.each([
@@ -31,5 +31,28 @@ describe('StatusBadge', () => {
   ])('renders %s as "%s"', (status, label) => {
     render(<StatusBadge status={status} />)
     expect(screen.getByText(label)).toBeInTheDocument()
+  })
+})
+
+describe('ChannelBadge', () => {
+  it.each([
+    ['WEB', 'Web form'],
+    ['EMAIL', 'Email'],
+    ['SYSTEM', 'Proactive'],
+  ])('renders %s as "%s"', (channel, label) => {
+    render(<ChannelBadge channel={channel} />)
+    expect(screen.getByText(label)).toBeInTheDocument()
+  })
+
+  it('treats a missing channel as the web form', () => {
+    render(<ChannelBadge />)
+    expect(screen.getByText('Web form')).toBeInTheDocument()
+  })
+
+  it('hides the web form in quiet mode but still shows other channels', () => {
+    const { container } = render(<ChannelBadge channel="WEB" quiet />)
+    expect(container).toBeEmptyDOMElement()
+    render(<ChannelBadge channel="EMAIL" quiet />)
+    expect(screen.getByText('Email')).toBeInTheDocument()
   })
 })
