@@ -54,3 +54,36 @@ export async function loginUser({ email, password }) {
 export function findUserById(id) {
   return User.findById(id);
 }
+
+const UPDATABLE_SELF_FIELDS = ["name", "currentPassword", "newPassword"];
+
+// PATCH /auth/me. Name, and password with the current password. Role, email and isActive can
+// never be changed here; sending them is a 400 rather than being silently ignored.
+// A wrong current password is 400 (not 401), so the frontend does not treat it as a logout.
+export async function updateOwnProfile(userId, sentFields, { name, currentPassword, newPassword }) {
+  const rejected = sentFields.filter((f) => !UPDATABLE_SELF_FIELDS.includes(f));
+  if (rejected.length) {
+    throw new ApiError(
+      400,
+      "Some fields cannot be changed",
+      rejected.map((field) => ({ field, message: `${field} cannot be changed here` }))
+    );
+  }
+  if (name === undefined && newPassword === undefined) throw new ApiError(400, "No fields to update");
+
+  const user = await User.findById(userId).select("+password");
+  if (!user) throw new ApiError(401, "User no longer exists");
+
+  if (newPassword !== undefined) {
+    if (!currentPassword) {
+      throw new ApiError(400, "Validation failed", [{ field: "currentPassword", message: "Current password is required" }]);
+    }
+    if (!(await user.comparePassword(currentPassword))) {
+      throw new ApiError(400, "Validation failed", [{ field: "currentPassword", message: "Current password is incorrect" }]);
+    }
+    user.password = newPassword; // hashed by the pre-save hook
+  }
+  if (name !== undefined) user.name = name;
+  await user.save();
+  return user;
+}

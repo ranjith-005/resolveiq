@@ -72,6 +72,17 @@ export const listTicketsRules = [
     .isString().withMessage("q must be a string").bail()
     .trim()
     .isLength({ min: 1, max: 200 }).withMessage("q must be 1 to 200 characters"),
+  // Staff work queues. Overdue uses the same rule as getSlaState / analytics.
+  query("overdue")
+    .optional()
+    .isString().withMessage("overdue must be a single value").bail()
+    .isIn(["true"]).withMessage("overdue can only be true").bail()
+    .toBoolean(true),
+  query("needsAttention")
+    .optional()
+    .isString().withMessage("needsAttention must be a single value").bail()
+    .isIn(["true"]).withMessage("needsAttention can only be true").bail()
+    .toBoolean(true),
   query("sort")
     .optional()
     .isString().withMessage("sort must be a string").bail()

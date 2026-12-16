@@ -36,3 +36,24 @@ export const loginRules = [
     .exists({ values: "falsy" }).withMessage("Password is required").bail()
     .isString().withMessage("Password must be a string"),
 ];
+
+// PATCH /auth/me: name and/or a password change. Other keys are rejected in the service.
+export const updateMeRules = [
+  body("name")
+    .optional()
+    .isString().withMessage("Name must be a string").bail()
+    .trim()
+    .notEmpty().withMessage("Name is required").bail()
+    .isLength({ max: 100 }).withMessage("Name cannot exceed 100 characters"),
+  body("currentPassword")
+    .optional()
+    .isString().withMessage("currentPassword must be a string"),
+  body("newPassword")
+    .optional()
+    .isString().withMessage("newPassword must be a string").bail()
+    .isLength({ min: 8 }).withMessage("Password must be at least 8 characters").bail()
+    .custom((value) => Buffer.byteLength(value, "utf8") <= 72)
+    .withMessage("Password cannot exceed 72 bytes").bail()
+    .matches(/[A-Za-z]/).withMessage("Password must contain at least one letter").bail()
+    .matches(/\d/).withMessage("Password must contain at least one number"),
+];

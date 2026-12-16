@@ -14,6 +14,25 @@ import { errorHandler } from "../src/middleware/errorHandler.js";
 import { signToken } from "../src/services/authService.js";
 import { sendSuccess } from "../src/utils/response.js";
 import { ROLES } from "../src/utils/constants.js";
+import { spawnSync } from "node:child_process";
+
+// Loads src/config/env.js in a fresh Node process with exactly these variables (dotenv only fills
+// variables that are missing, so the real server/.env never overrides them).
+const ENV_MODULE = new URL("../src/config/env.js", import.meta.url).href;
+function loadEnvWith(jwtSecret) {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(ENV_MODULE)})`], {
+    encoding: "utf8",
+    env: {
+      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+      PORT: "5000",
+      MONGODB_URI: "mongodb://127.0.0.1:1/unused",
+      CLIENT_URL: "http://localhost:5173",
+      NODE_ENV: "test",
+      JWT_SECRET: jwtSecret,
+    },
+  });
+  return { code: result.status, stderr: result.stderr ?? "" };
+}
 
 const VERIFY_DB = "resolveiq_verify";
 const INVALID_CREDENTIALS = "Invalid email or password";
@@ -74,6 +93,25 @@ async function runChecks() {
     limited++;
     return call("POST", `/api/v1/auth/${path}`, { body });
   };
+
+  // ---------- Startup: JWT_SECRET must be at least 32 characters ----------
+  const secret31 = "Zq8vLm3rTx".repeat(4).slice(0, 31);
+  const short = loadEnvWith(secret31);
+  await check("Startup: JWT_SECRET of 31 characters refuses to start (exit 1)", () => ({
+    ok: short.code === 1 && /JWT_SECRET must be at least 32 characters \(it has 31\)/.test(short.stderr),
+    detail: `exit ${short.code}: ${short.stderr}`,
+  }));
+  await check("Startup: the error message never prints the secret", () => !short.stderr.includes(secret31));
+  const exact = loadEnvWith("Zq8vLm3rTx".repeat(4).slice(0, 32));
+  await check("Startup: JWT_SECRET of exactly 32 characters starts (exit 0)", () => ({
+    ok: exact.code === 0 && exact.stderr === "",
+    detail: `exit ${exact.code}: ${exact.stderr}`,
+  }));
+  const padded = loadEnvWith(`        ${secret31}        `);
+  await check("Startup: surrounding spaces don't count towards the 32", () => ({
+    ok: padded.code === 1 && /it has 31/.test(padded.stderr),
+    detail: `exit ${padded.code}: ${padded.stderr}`,
+  }));
 
   // ---------- Shared response shape ----------
   await check("Health uses { success, data }", async () => {

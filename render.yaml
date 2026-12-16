@@ -1,0 +1,22 @@
+# Render Blueprint for the ResolveIQ API (Dashboard -> New -> Blueprint, pick this repo).
+# Secrets are NOT stored here: Render asks for every `sync: false` value when the blueprint is
+# created. Use a production database name in MONGODB_URI (e.g. .../resolveiq_prod?...), never the
+# dev database the seed script resets.
+services:
+  - type: web
+    name: resolveiq-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLIENT_URL
+        sync: false # the Vercel URL, e.g. https://resolveiq.vercel.app (no trailing slash)
