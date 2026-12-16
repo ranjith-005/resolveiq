@@ -2,9 +2,29 @@
 
 **Intelligent Customer Support & Ticket Management System** built with the MERN stack (MongoDB, Express, React, Node.js).
 
-Customers raise complaints, the system classifies them, recommends a priority, assigns the best available agent and tracks SLA deadlines. Agents work their queue, and administrators manage the team and watch the analytics.
+## The problem
 
-> Live demo: _add the Vercel URL here_ · API: _add the Render URL here_
+Small and mid-size online stores run support with a handful of agents. Complaints arrive all day: "money deducted but order not confirmed", "parcel not delivered", "can't log in", "what are your opening hours?". Someone has to read every one and decide how urgent it is and who should handle it. In practice:
+
+- urgent money problems get buried behind routine questions;
+- tickets land on agents who are overloaded, busy or offline, or on nobody at all;
+- nobody tracks response deadlines until the customer complains again;
+- agents ask customers for order details the store already has;
+- managers can't see which issues are growing or whether deadlines are being met.
+
+## The solution
+
+ResolveIQ removes the manual triage. Every ticket, whether it comes from the web form, from an email, or is opened by the system itself when an order goes wrong, goes through the same pipeline:
+
+1. **Classified** into one of six categories, with a confidence score (unclear tickets are flagged for a person instead of guessed).
+2. **Prioritised** by urgency rules, with the reason stored ("Payment was taken but the order failed").
+3. **Assigned** to the available agent who supports that category and has the lightest workload.
+4. **Tracked** against first-response and resolution deadlines set by the priority.
+5. **Linked to the customer's order**, so the agent sees payment and delivery status without asking.
+
+Agents work their queue with public replies and internal notes; administrators manage the team, SLA targets and analytics.
+
+The app runs locally (see [Running locally](#running-locally)); no hosted demo is provided.
 
 ---
 
@@ -18,6 +38,10 @@ Customers raise complaints, the system classifies them, recommends a priority, a
 | Admin: agent recommendation and reassignment | Analytics: SLA and agent performance |
 | ![Agent view with public reply and internal note](docs/screenshots/12-agent-ticket-internal-note.png) | ![Customer view of the same ticket](docs/screenshots/13-customer-sees-reply-not-note.png) |
 | Agent: public reply + internal note | Customer: same ticket, internal note not shown |
+| ![Ticket list with Email and Proactive channel badges](docs/screenshots/14-admin-tickets-channels.png) | ![Ticket opened automatically after a failed payment, with the order panel](docs/screenshots/15-proactive-payment-ticket.png) |
+| Tickets from the web form, email and proactive outreach | Proactive ticket opened when a payment failed, with the order |
+| ![Order panel with courier tracking timeline](docs/screenshots/16-order-tracking-timeline.png) | ![Analytics including tickets by channel](docs/screenshots/17-analytics-by-channel.png) |
+| Order panel: payment, courier and tracking | Analytics: category, priority and channel |
 
 More in [`docs/screenshots/`](docs/screenshots/).
 
@@ -191,6 +215,7 @@ The free Render plan sleeps after inactivity; the first request can take about a
 ## Known limitations
 
 - Keyword rules can be gamed: a customer who writes "password" or "hacked" gets HIGH priority. Only CRITICAL is flagged for confirmation.
+- Keyword rules miss typos and unlisted phrasing: "order did nit reach" matches nothing, so the ticket falls back to GENERAL / LOW and is flagged for an admin. The linked order (e.g. a failed payment) is not yet used as classification evidence.
 - `POST /auth/register` returns 409 for an existing email, which reveals that the email is registered (the spec requires it; the rate limit slows enumeration).
 - Rate limits use in-memory stores: per instance, reset on restart.
 - No file attachments, email notifications or real-time updates (listed as future enhancements in the spec). Proactive outreach opens the ticket in the customer's portal; it does not send the customer an email or SMS.
@@ -198,6 +223,16 @@ The free Render plan sleeps after inactivity; the first request can take about a
 - Orders are a support-side copy pushed in by order events; there is no sync from a real store, and only payment/delivery status changes are accepted.
 - SLA deadlines use calendar time, not business hours.
 
-## AI-assisted development
+## AI-assisted development (Code0)
 
-`CODE0_LOG.md` records how Code0 was used (Activities 1–5), with the real prompts, plans, changes and verification. Work done with Claude Code after the Code0 usage limit was reached is listed separately at the end of that file.
+I used the Code0 VS Code extension for the first five phases. Every prompt asked Code0 to **read the spec section, propose a plan and wait for my approval** before writing code. I answered its design questions, reviewed the plan, and had each phase end with a committed verification script that runs against a throwaway database, plus a security review. Full prompts, Code0's plans, my decisions and results are in [`CODE0_LOG.md`](CODE0_LOG.md); Code0's own task records are in `.code0/tasks/`.
+
+| # | Task | How Code0 helped | What I verified myself | Outcome |
+|---|---|---|---|---|
+| 1 | **Backend architecture** | Planned the Express structure: app/server split, startup env validation, central error handler, health check. | `npm run dev` connected to Atlas, `/api/v1/health` returned `db: connected`, unknown routes returned the JSON 404. | Scaffold merged ([PR #1](https://github.com/ranjith-005/resolveiq/pull/1)). |
+| 2 | **Database schema** | Designed the Mongoose models, an atomic counter for `TKT-1001` IDs and an idempotent seed. When it couldn't run its checks outside the repo, I had it commit `verify-models.mjs` against a separate database. | `verify:models` 48/0, including 20 concurrent creates getting distinct ticket IDs. Found that its commit missed the npm script and fixed it. | Models + seed ([PR #2](https://github.com/ranjith-005/resolveiq/pull/2), [PR #3](https://github.com/ranjith-005/resolveiq/pull/3)). |
+| 3 | **API development** | Built JWT auth, role-scoped ticket and comment APIs, one status-transition table and the SLA service. It asked 5 design questions (404 vs 403 for other people's tickets, reopen window, SLA fallback, ...) which I decided. | `verify:auth` and `verify:tickets` passed, plus 19 manual API checks of my own (role escalation blocked, internal notes hidden from customers, invalid transitions rejected). | Auth + tickets API ([PR #4](https://github.com/ranjith-005/resolveiq/pull/4)). |
+| 4 | **Intelligent assignment** | Proposed the weighted keyword classifier, priority rules and the assignment score. Its security review found customers could raise their own priority through ticket wording. | `verify:intelligence` 80/0 with the other scripts still passing; the priority-gaming issue was fixed (category-only preview, CRITICAL flagged for an admin) and the remaining limitation documented. | Classification, priority, assignment ([PR #5](https://github.com/ranjith-005/resolveiq/pull/5)). |
+| 5 | **Debugging and testing** | Closed the gaps earlier security reviews had flagged: per-user rate limits on ticket creation and preview, and refusing to start with a weak `JWT_SECRET`, with new checks in the verify scripts. | All four verify scripts: 44 / 116 / 85 / 48 passed. | Hardening merged ([PR #6](https://github.com/ranjith-005/resolveiq/pull/6)). |
+
+**What Code0 did not do.** Code0's usage limit was reached after Activity 5. The rest (agent/admin/analytics APIs, the React frontend, the Jest suite, email intake, orders and proactive outreach) was built with Claude Code and is logged separately at the end of `CODE0_LOG.md`; none of it is claimed as Code0 output. I reviewed and tested that work the same way: automated tests, the verify scripts, and walking through each workflow in the browser.
