@@ -113,3 +113,26 @@ Record of how Code0 was used while building ResolveIQ. Every entry records a rea
 **How I verified it:**
 **Problems found and fixed:**
 **Commit:**
+
+---
+
+## Work done without Code0 (Claude Code)
+**Date:** 2026-12-15
+**Why:** The Code0 usage limit was reached after Phase 4. To stay within the 72-hour window, the remaining work was built with Claude Code (Anthropic's CLI agent), which the assessment lists as a tool Code0 works alongside. Nothing below is claimed as Code0 output.
+
+**What was built:**
+- Phase 5 API: agent APIs (`/agents`, `/agents/me/tickets`, `/agents/:id/workload`, `/agents/:id/availability`), admin management (`/users`, `/users/:id/status`, `POST/PATCH /agents`), SLA configuration (`/sla-configurations`), `PATCH /auth/me`, and analytics (`/analytics/*`) using MongoDB aggregation. `GET /tickets/:id` now also returns `allowedStatuses` for the UI.
+- `scripts/verify-phase5.mjs` (`npm run verify:phase5`) with a hand-calculated dataset.
+- Jest + Supertest suite in `server/src/tests` (`npm test`) covering SPEC section 12.
+- React frontend in `client/`, `docs/API.md`, `render.yaml`, `client/vercel.json`, README.
+
+**How it was verified:**
+- `npm run verify:phase5`: 92 passed, 0 failed (includes the `overdue` / `needsAttention` list filters added for the dashboard cards).
+- Regression: `verify:models` 48/0, `verify:auth` 44/0, `verify:tickets` 116/0, `verify:intelligence` 85/0.
+- `npm test` (server): 5 suites, 42 tests passed.
+- Client: `npm run lint` clean, `npm test` 36 tests passed, `npm run build` succeeds. A browser walkthrough of the full flow (customer creates ticket with category preview -> admin recommends/assigns -> agent public reply + internal note -> resolve -> customer closes -> analytics update) was run against the local API by a Claude Code sub-agent; the customer did not receive the internal note.
+- Windows Application Control on this machine blocked the native binaries of Vite 8.4 and oxlint, so the client pins Vite 8.3.8 and uses ESLint.
+- Problem found: `mongodb-memory-server` could not start its MongoDB binary on this Windows machine (`spawn UNKNOWN`), so the Jest suite uses a throwaway `resolveiq_test` database on the same Atlas cluster and drops it after each file.
+- Problem found: `npm install` of Jest failed because `@babel/core` 7.29.20 depends on an unpublished `@babel/helpers` version; fixed with an `overrides` pin to `@babel/core` 7.29.19 in `server/package.json`.
+- Problem found (Phase 7 walkthrough): `node --watch` restarted the dev API whenever antivirus touched files in `node_modules`, killing in-flight requests (a ticket submit hung). Fixed by watching only `src/` (`node --watch-path=src`).
+- Phase 6/7: `docs/ARCHITECTURE.md` (diagrams), screenshots in `docs/screenshots/` taken from the running app on seeded demo data, secrets scan of every file to be committed (no `.env`, connection string, password or JWT secret found), and a final run of every check: verify scripts 48/44/116/85/92, server Jest 42/42, client lint clean, client tests 36/36, client build OK.

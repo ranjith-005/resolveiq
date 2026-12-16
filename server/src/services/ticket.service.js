@@ -8,7 +8,7 @@ import {
   ACTIVITY_ACTIONS as A,
 } from "../utils/constants.js";
 import { calculateDeadlines, getSlaState, shouldRecalculateOnPriorityChange } from "./sla.service.js";
-import { resolveTransition, SYSTEM_ACTOR } from "./ticketStatus.service.js";
+import { resolveTransition, allowedNextStatuses, SYSTEM_ACTOR } from "./ticketStatus.service.js";
 import { scopeFilter, findAccessibleTicket } from "./ticketAccess.service.js";
 import { logActivity } from "./activity.service.js";
 import { classifyTicket } from "./classification.service.js";
@@ -193,6 +193,24 @@ export async function listTickets(user, query) {
     if (query[key]) filter[key] = query[key];
   }
   if (query.q) filter.$text = { $search: query.q };
+  const now = new Date();
+  const and = [];
+  if (query.overdue) {
+    // Not RESOLVED/CLOSED, and first response missing past its deadline or resolution deadline passed.
+    and.push({ status: { $nin: [STATUSES.RESOLVED, STATUSES.CLOSED] } });
+    and.push({
+      $or: [
+        { firstResponseAt: null, firstResponseDeadline: { $lt: now } },
+        { resolutionDeadline: { $lt: now } },
+      ],
+    });
+  }
+  if (query.needsAttention) {
+    // Triage flag is staff-only data.
+    if (user.role === CUSTOMER) throw forbidden();
+    and.push({ needsAttention: true, status: { $nin: [STATUSES.RESOLVED, STATUSES.CLOSED] } });
+  }
+  if (and.length) filter.$and = and;
 
   const sort = SORTS[query.sort ?? "-createdAt"];
   const [tickets, total] = await Promise.all([
@@ -200,17 +218,19 @@ export async function listTickets(user, query) {
     Ticket.countDocuments(filter),
   ]);
 
-  const now = new Date();
   return { items: tickets.map((t) => toTicketJSON(t, now, user)), page, limit, total };
 }
 
 export async function getTicket(user, id) {
   const ticket = await findAccessibleTicket(id, user);
+  const now = new Date();
+  // For the UI: the statuses this user can pick right now (same rules PATCH enforces).
+  const allowedStatuses = allowedNextStatuses(ticket, user, now);
   await ticket.populate([
     { path: "customerId", select: PERSON_FIELDS },
     { path: "assignedAgentId", select: PERSON_FIELDS },
   ]);
-  return toTicketJSON(ticket, new Date(), user);
+  return { ...toTicketJSON(ticket, now, user), allowedStatuses };
 }
 
 // ---------- Update ----------

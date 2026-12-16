@@ -1,4 +1,5 @@
-import { registerUser, loginUser } from "../services/authService.js";
+import { matchedData } from "express-validator";
+import { registerUser, loginUser, updateOwnProfile } from "../services/authService.js";
 import { sendSuccess } from "../utils/response.js";
 
 // Express 5 forwards rejected promises from async handlers to the error handler.
@@ -26,4 +27,11 @@ export function me(req, res) {
 // the user on every request. A server-side denylist can be added later if revocation is needed.
 export function logout(req, res) {
   sendSuccess(res, 200, null, "Logged out");
+}
+
+// Every key the client sent goes to the service so it can refuse role/email/isActive changes.
+export async function updateMe(req, res) {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const user = await updateOwnProfile(req.user._id, Object.keys(body), matchedData(req, { locations: ["body"] }));
+  sendSuccess(res, 200, { user }, "Profile updated");
 }
