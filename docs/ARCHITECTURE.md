@@ -21,7 +21,7 @@ flowchart LR
   API -- "Mongoose" --> DB
 ```
 
-The frontend is a static single-page app. Every piece of data goes through the REST API, which is the only component that talks to MongoDB. The API is stateless: authentication is a signed JWT, so any instance can serve any request.
+This is the intended production layout (configured in `client/vercel.json` and `render.yaml`; not hosted at the moment). Locally the same pieces run as the Vite dev server, `npm run dev` for the API, and an Atlas development database. The frontend is a static single-page app. Every piece of data goes through the REST API, which is the only component that talks to MongoDB. The API is stateless: authentication is a signed JWT, so any instance can serve any request.
 
 ## Backend layers
 
